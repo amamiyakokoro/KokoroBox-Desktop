@@ -53,10 +53,10 @@ attributions supplement the package's own notices. Icons are converted to React
 components by react-icons; KokoroBox uses them at application-selected sizes and
 colors. Font Awesome and Typicons artwork retains its Creative Commons license.
 
-The bundled `twemoji.ttf` identifies itself as Twemoji Mozilla. It is obtained
-from https://github.com/Sav22999/emoji/tree/master/font without local edits.
-Its upstream code and artwork notices are in `LICENSE.Twemoji`; full Apache and
-Creative Commons terms are included alongside it.
+The bundled `twemoji.woff2` comes from the Emoji add-on at revision
+`f5745695ce97aa58c46604c47d1365269cc09d14` without local edits. The add-on
+builds the font from Twemoji 17.0.3 artwork. Its attribution is in
+`LICENSE.Twemoji`, and the full Creative Commons terms are in `CC-BY-4.0.txt`.
 
 electron-builder copies generated notices and this directory into `resources/licenses`,
 including Linux system-core packages. Electron/Chromium and native binary bundles

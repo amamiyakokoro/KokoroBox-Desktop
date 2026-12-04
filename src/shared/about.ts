@@ -83,8 +83,7 @@ export function licenseProjectForDocument(name: string): string | undefined {
   // These supplements belong to individual packages in the generated npm notices.
   if (/^(?:@[^/]+\+)?[^/]+@[^/]+\.txt$/.test(name)) return undefined
   const terms: Record<string, string> = {
-    'Apache-2.0.txt': 'Twemoji Mozilla · Apache-2.0',
-    'CC-BY-4.0.txt': 'Twemoji Mozilla / Font Awesome · CC-BY-4.0',
+    'CC-BY-4.0.txt': 'Twemoji / Font Awesome · CC-BY-4.0',
     'CC-BY-SA-3.0.txt': 'Typicons · CC-BY-SA-3.0'
   }
   if (terms[name]) return terms[name]
@@ -94,7 +93,6 @@ export function licenseProjectForDocument(name: string): string | undefined {
       KokoroBoxNative: 'KokoroBox Native',
       Node: 'Node.js',
       CloudflareSpeedtest: 'Cloudflare Speedtest',
-      Twemoji: 'Twemoji Mozilla',
       'circle-flags': 'circle-flags'
     }
     const project = name.slice('LICENSE.'.length)

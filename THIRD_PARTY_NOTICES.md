@@ -18,7 +18,7 @@ or `KokoroBox.app/Contents/Resources/licenses/` on macOS.
 | [Node.js](https://github.com/nodejs/node)                                   | JavaScript runtime            | MIT / Various          | [Build-supplied licenses](licenses/README.md)   | `LICENSE.Node`                            |
 | npm dependencies                                                            | Frontend and runtime packages | Various                | [Generated notices](licenses/README.md)         | `main.txt`, `renderer.txt`, `preload.txt` |
 | Icon sets via react-icons                                                   | Application icons             | Various                | [Icon licenses](licenses/icons/)                | `icons/`                                  |
-| [Twemoji Mozilla](https://github.com/mozilla/twemoji-colr)                  | Emoji font                    | Apache-2.0 / CC-BY-4.0 | [License](licenses/LICENSE.Twemoji)             | `LICENSE.Twemoji`                         |
+| [Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3)           | Emoji font                    | CC-BY-4.0              | [License](licenses/LICENSE.Twemoji)             | `LICENSE.Twemoji`                         |
 
 Tracked native license backups are included for reference on all platforms;
 build-supplied notices accompany the corresponding bundled native components.

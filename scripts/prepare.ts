@@ -380,18 +380,17 @@ const resolve7zip = () =>
     downloadURL: `https://github.com/develar/7zip-bin/raw/master/win/${arch}/7za.exe`
   })
 const resolveFont = async () => {
-  const targetPath = path.join(cwd, 'src', 'renderer', 'src', 'assets', 'twemoji.ttf')
+  const targetPath = path.join(cwd, 'src', 'renderer', 'src', 'assets', 'twemoji.woff2')
 
   if (fs.existsSync(targetPath)) {
     return
   }
-  // Upstream switched to WOFF2. Pin the Twemoji 16.0 TTF used by the renderer.
   await downloadFile(
-    'https://raw.githubusercontent.com/Sav22999/emoji/11bb6a95c2890599333bc63a15a46b5bd05ea7d5/font/twemoji.ttf',
+    'https://raw.githubusercontent.com/Sav22999/emoji/f5745695ce97aa58c46604c47d1365269cc09d14/font/twemoji.woff2',
     targetPath
   )
 
-  console.log(`[INFO]: twemoji.ttf finished`)
+  console.log(`[INFO]: twemoji.woff2 finished`)
 }
 
 type Task = {

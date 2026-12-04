@@ -15,7 +15,7 @@ const omitExternalRendererResources = {
   enforce: 'pre' as const,
   transform(source: string, id: string): string | undefined {
     if (!systemCoreOnlyBuild || !id.endsWith('/src/renderer/src/assets/main.css')) return
-    return source.replace(/@font-face\s*\{[^}]*twemoji\.ttf[^}]*\}/, '')
+    return source.replace(/@font-face\s*\{[^}]*twemoji\.woff2[^}]*\}/, '')
   }
 }
 
