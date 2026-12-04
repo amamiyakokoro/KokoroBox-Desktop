@@ -380,15 +380,14 @@ const resolve7zip = () =>
     downloadURL: `https://github.com/develar/7zip-bin/raw/master/win/${arch}/7za.exe`
   })
 const resolveFont = async () => {
-  // const targetPath = path.join(cwd, 'src', 'renderer', 'src', 'assets', 'NotoColorEmoji.ttf')
   const targetPath = path.join(cwd, 'src', 'renderer', 'src', 'assets', 'twemoji.ttf')
 
   if (fs.existsSync(targetPath)) {
     return
   }
+  // Upstream switched to WOFF2. Pin the Twemoji 16.0 TTF used by the renderer.
   await downloadFile(
-    // 'https://github.com/googlefonts/noto-emoji/raw/main/fonts/NotoColorEmoji.ttf',
-    'https://github.com/Sav22999/emoji/raw/refs/heads/master/font/twemoji.ttf',
+    'https://raw.githubusercontent.com/Sav22999/emoji/11bb6a95c2890599333bc63a15a46b5bd05ea7d5/font/twemoji.ttf',
     targetPath
   )
 
