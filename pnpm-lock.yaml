@@ -36,8 +36,8 @@ importers:
         specifier: ^0.7.3
         version: 0.7.3
       kokorobox-native:
-        specifier: 0.16.13
-        version: 0.16.13
+        specifier: 0.16.14
+        version: 0.16.14
       remark-gfm:
         specifier: 4.0.1
         version: 4.0.1
@@ -2584,46 +2584,46 @@ packages:
   keyv@5.6.0:
     resolution: {integrity: sha512-CYDD3SOtsHtyXeEORYRx2qBtpDJFjRTGXUtmNEMGyzYOKj1TE3tycdlho7kA1Ufx9OYWZzg52QFBGALTirzDSw==}
 
-  kokorobox-native-darwin-arm64@0.16.13:
-    resolution: {integrity: sha512-a1AOMmu1kaUgTlRg6+PYnLEOKoFZh5MuBYFEAXA07pBo3OD3MA9fKI421zfzHri8cNKPYUusWoKdfJQ/+ghGXw==}
+  kokorobox-native-darwin-arm64@0.16.14:
+    resolution: {integrity: sha512-0laACBIvsy8e8ifquYvr0bb2XWbJxNU60zpF3ypfGylpo5GGA14UVZA3kT4X9HCcvWIgFks6U6XY0s36jsy40g==}
     engines: {node: '>=16'}
     cpu: [arm64]
     os: [darwin]
 
-  kokorobox-native-darwin-x64@0.16.13:
-    resolution: {integrity: sha512-6Q49h6AqRYK0kjxN2Xkrr0V0vTst/CbIwoDVtohhQxN/OwhoPeJM08Yi4MlR2o7amRjZAgVWGsPIJOx1LF+Dfw==}
+  kokorobox-native-darwin-x64@0.16.14:
+    resolution: {integrity: sha512-kOdWDwNNVItiAoDK4KLOd8LUA9DTO4MShVggMC+JiqFzkH3CGvNoMdqZwASTqMipySaz4YZjyqj6x4PDpWukTw==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [darwin]
 
-  kokorobox-native-linux-arm64-gnu@0.16.13:
-    resolution: {integrity: sha512-uCRQY3JfuDOjBCTHX4KchTjvEzvHAbV2IAZT467tBQZssSGIS+wZBUOEgO8Pv+3CAh83jYwrJW1yT2T0ZX53ug==}
+  kokorobox-native-linux-arm64-gnu@0.16.14:
+    resolution: {integrity: sha512-0AecKBUoX87kzhdHgG4Gfl2uM4T01nRGaaYSZEv7Np8WIvJ+LhjIPIruEG2msjcaLL/zya5rrt9Fzgi/rMdnIg==}
     engines: {node: '>=16'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  kokorobox-native-linux-x64-gnu@0.16.13:
-    resolution: {integrity: sha512-lXS2SDan7wI0JDTgegGK9dOqKuCu6zWexZl0F6HKqrlsE0IhGz+iZ0Lc5StMwcBeZRwI9kwt2/Vkv+luMUlJeg==}
+  kokorobox-native-linux-x64-gnu@0.16.14:
+    resolution: {integrity: sha512-3udqvVp7S7O+ZwUm5poJPdkfLpnomEGTOx1flTf9xy4QLDqiWxPyVasZcWbOP58XSKBISsuLsnNrPCU0wScnGg==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  kokorobox-native-win32-arm64-msvc@0.16.13:
-    resolution: {integrity: sha512-b8nX0aBYb6xq8+IHcbT6kS/BmT1SYQQOIGL5jz7ocxYHK4vLHcTjln4g3O3oJbDeh6pegIhjvmitOwbtNyB81g==}
+  kokorobox-native-win32-arm64-msvc@0.16.14:
+    resolution: {integrity: sha512-bgMnTKuOMT1u1iP8+pS6Yp5B0ZeOmJ8y2W/1IX99nNRExDWzGIUlYEMkki/FkMwGLLiq4dYPpXHUJ5YlrpbUVQ==}
     engines: {node: '>=16'}
     cpu: [arm64]
     os: [win32]
 
-  kokorobox-native-win32-x64-msvc@0.16.13:
-    resolution: {integrity: sha512-Uaq7JcLEBwi+vDfBZh9kyOsamIDxcTAQ13dtudPOeWL3JUlQj79GdlWN1PzKUMDc1vswVWmpFMOQYuO8OOOD2A==}
+  kokorobox-native-win32-x64-msvc@0.16.14:
+    resolution: {integrity: sha512-7H6yUn5jCbBTAzyPcSrVakyJwRV+7wqu+rndRjxGbmZjMoXmVdREfwa4xucCI2oW3ZbpgFF/VkCdvhd+CjO9GQ==}
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
 
-  kokorobox-native@0.16.13:
-    resolution: {integrity: sha512-knAjW2z2S1Ea9uLn/fgb575WRe0BJeFVPD5VM/hm+8TNkKsME919lEk80wRaed7Y3zLZrSkFwlEKqtMGgACDZg==}
+  kokorobox-native@0.16.14:
+    resolution: {integrity: sha512-KN8waPG5e5SznaxNaStR44SCAmDKmJF/9iDo3DNAgBMYfV8wMLaD9ds3MBUux4/qnTh0ZD/lNgtCM5yUBE94Rw==}
     engines: {node: '>=16'}
 
   layerr@3.0.0:
@@ -6580,32 +6580,32 @@ snapshots:
     dependencies:
       '@keyv/serialize': 1.1.1
 
-  kokorobox-native-darwin-arm64@0.16.13:
+  kokorobox-native-darwin-arm64@0.16.14:
     optional: true
 
-  kokorobox-native-darwin-x64@0.16.13:
+  kokorobox-native-darwin-x64@0.16.14:
     optional: true
 
-  kokorobox-native-linux-arm64-gnu@0.16.13:
+  kokorobox-native-linux-arm64-gnu@0.16.14:
     optional: true
 
-  kokorobox-native-linux-x64-gnu@0.16.13:
+  kokorobox-native-linux-x64-gnu@0.16.14:
     optional: true
 
-  kokorobox-native-win32-arm64-msvc@0.16.13:
+  kokorobox-native-win32-arm64-msvc@0.16.14:
     optional: true
 
-  kokorobox-native-win32-x64-msvc@0.16.13:
+  kokorobox-native-win32-x64-msvc@0.16.14:
     optional: true
 
-  kokorobox-native@0.16.13:
+  kokorobox-native@0.16.14:
     optionalDependencies:
-      kokorobox-native-darwin-arm64: 0.16.13
-      kokorobox-native-darwin-x64: 0.16.13
-      kokorobox-native-linux-arm64-gnu: 0.16.13
-      kokorobox-native-linux-x64-gnu: 0.16.13
-      kokorobox-native-win32-arm64-msvc: 0.16.13
-      kokorobox-native-win32-x64-msvc: 0.16.13
+      kokorobox-native-darwin-arm64: 0.16.14
+      kokorobox-native-darwin-x64: 0.16.14
+      kokorobox-native-linux-arm64-gnu: 0.16.14
+      kokorobox-native-linux-x64-gnu: 0.16.14
+      kokorobox-native-win32-arm64-msvc: 0.16.14
+      kokorobox-native-win32-x64-msvc: 0.16.14
 
   layerr@3.0.0: {}
 
