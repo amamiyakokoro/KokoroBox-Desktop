@@ -249,8 +249,11 @@ export function collectArtifacts(
   sha: string,
   source: string,
   output: string,
-  changelog: string
+  changelog: string,
+  buildNumber?: number
 ) {
+  if (buildNumber !== undefined && (!Number.isSafeInteger(buildNumber) || buildNumber < 1))
+    throw new Error('Invalid source build number')
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('Invalid source commit SHA')
   if (tag !== 'rolling' && tag !== version && tag !== `v${version}`)
     throw new Error('Release tag does not match version')
@@ -331,7 +334,10 @@ export function collectArtifacts(
   writeFileSync(path.join(output, 'SHA256SUMS'), checksums)
   const notes = `${changelog.trim()}\n\n## macOS downloads\n\nUse the DMG for a normal first installation: open it, then drag KokoroBox to Applications. The PKG is retained for recovery, legacy migration, and managed deployment.\n\n## Windows privileges\n\nKokoroBox starts with the current user's privileges and requests administrator permission only for operations that require it. Current-user installation does not require UAC; all-users installation requests UAC when writing to Program Files.\n\n## Signing status\n\nmacOS DMG and PKG installers are Developer ID-signed, notarized by Apple, and include stapled notarization tickets. Linux RPM packages contain an OpenPGP signature; Debian and Arch packages include detached signatures. SHA256SUMS.asc authenticates the checksum manifest with the included KokoroBox Linux signing key. Windows packages are not Authenticode-signed.\n`
   writeFileSync(path.join(output, 'changelog.md'), notes)
-  writeFileSync(path.join(output, 'latest.yml'), stringify({ version, tag, changelog: notes }))
+  writeFileSync(
+    path.join(output, 'latest.yml'),
+    stringify({ version, tag, buildNumber, changelog: notes })
+  )
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -362,7 +368,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       sha,
       'bin',
       'dist/release',
-      readFileSync('changelog.md', 'utf8')
+      readFileSync('changelog.md', 'utf8'),
+      Number(process.env.KOKOROBOX_BUILD_NUMBER)
     )
   } else {
     throw new Error('Expected stage or collect')

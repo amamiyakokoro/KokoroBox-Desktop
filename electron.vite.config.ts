@@ -22,7 +22,10 @@ const omitExternalRendererResources = {
 export default defineConfig({
   main: {
     plugins: [thirdPartyLicenses('main', true), componentLicenses()],
-    define: buildDefines,
+    define: {
+      ...buildDefines,
+      __KOKOROBOX_BUILD_NUMBER__: JSON.stringify(Number(process.env.KOKOROBOX_BUILD_NUMBER || 0))
+    },
     build: {
       externalizeDeps: {
         exclude: ['age-encryption']

@@ -1,3 +1,4 @@
+declare const __KOKOROBOX_BUILD_NUMBER__: number
 declare const __KOKOROBOX_SYSTEM_CORE_PATH__: string
 declare const __KOKOROBOX_SYSTEM_SERVICE_PATH__: string
 

@@ -1,4 +1,5 @@
 import { tr } from '../../shared/i18n'
+import { isNewerRelease } from '../../shared/release-version'
 import axios, { AxiosRequestConfig, CancelTokenSource } from 'axios'
 import { parseYaml } from '../utils/yaml'
 import { app, shell } from 'electron'
@@ -46,14 +47,14 @@ function getGitHubAuthHeaders(token?: string): Record<string, string> {
 
 function resolveReleaseTag(version: string, tag?: string): string {
   if (/^\d+\.\d+\.\d+-rolling-[0-9a-f]{7}$/.test(version)) {
-    if (tag && tag !== 'rolling')
+    if (tag !== undefined && tag !== 'rolling')
       throw new Error(tr('The update version does not match its release tag'))
     return 'rolling'
   }
   if (!/^\d+\.\d+\.\d+(?:-\d+)?$/.test(version)) {
     throw new Error(tr('Invalid update version format'))
   }
-  if (tag && ![version, `v${version}`].includes(tag)) {
+  if (tag !== undefined && ![version, `v${version}`].includes(tag)) {
     throw new Error(tr('The update version does not match its release tag'))
   }
   return tag ?? version
@@ -116,12 +117,19 @@ export async function checkUpdate(): Promise<AppVersion | undefined> {
     responseType: 'text'
   })
   const latest = parseYaml<AppVersion>(res.data)
-  const currentVersion = app.getVersion()
-  if (latest.version !== currentVersion) {
-    return latest
-  } else {
-    return undefined
+  if (typeof latest?.version !== 'string') throw new Error(tr('Invalid update version format'))
+  const tag = resolveReleaseTag(latest.version, latest.tag)
+  if ((tag === 'rolling') !== (updateChannel === 'rolling')) {
+    throw new Error(tr('The update version does not match its release tag'))
   }
+  return isNewerRelease(
+    app.getVersion(),
+    latest.version,
+    __KOKOROBOX_BUILD_NUMBER__,
+    latest.buildNumber
+  )
+    ? { ...latest, tag }
+    : undefined
 }
 
 async function stopServiceForPortableUpdate(): Promise<void> {

@@ -42,9 +42,7 @@ const Actions: React.FC<Props> = ({
   versionDetails
 }) => {
   const navigate = useNavigate()
-  const [newVersion, setNewVersion] = useState('')
-  const [changelog, setChangelog] = useState('')
-  const [openUpdate, setOpenUpdate] = useState(false)
+  const [update, setUpdate] = useState<AppVersion>()
   const [updateDrawerKey, setUpdateDrawerKey] = useState(0)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -69,11 +67,6 @@ const Actions: React.FC<Props> = ({
     }
   }
 
-  const openUpdateDrawer = (): void => {
-    setUpdateDrawerKey((key) => key + 1)
-    setOpenUpdate(true)
-  }
-
   const handleCheckUpdate = async (): Promise<void> => {
     try {
       setCheckingUpdate(true)
@@ -83,12 +76,13 @@ const Actions: React.FC<Props> = ({
         notify(tr("You're up to date"), { body: tr('No update needed') })
         return
       }
-      setNewVersion(nextVersion.version)
-      setChangelog(nextVersion.changelog)
       notify(tr('New version available'), {
         actionProps: {
           children: tr('View content'),
-          onPress: openUpdateDrawer,
+          onPress: () => {
+            setUpdateDrawerKey((key) => key + 1)
+            setUpdate(nextVersion)
+          },
           variant: 'secondary'
         },
         body: tr('Version {0} is ready', [nextVersion.version]),
@@ -105,12 +99,13 @@ const Actions: React.FC<Props> = ({
 
   return (
     <>
-      {sections.includes('updates') && openUpdate && (
+      {sections.includes('updates') && update && (
         <UpdaterDrawer
           key={updateDrawerKey}
-          onClose={() => setOpenUpdate(false)}
-          version={newVersion}
-          changelog={changelog}
+          onClose={() => setUpdate(undefined)}
+          version={update.version}
+          tag={update.tag}
+          changelog={update.changelog}
           updateStatus={updateStatus}
           onCancel={handleCancelUpdate}
         />

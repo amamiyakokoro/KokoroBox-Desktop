@@ -12,6 +12,9 @@ on:
       release_tag:
         required: true
         type: string
+      build_number:
+        required: true
+        type: string
     secrets:
       LINUX_GPG_PRIVATE_KEY:
         required: true
@@ -28,6 +31,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_TAG: ${{ inputs.release_tag }}
+      KOKOROBOX_BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
       - uses: actions/checkout@v7
         with:

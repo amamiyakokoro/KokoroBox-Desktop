@@ -7,6 +7,58 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import ts from 'typescript'
 import { launchDetachedProcess } from '../src/main/resolve/detached-process'
+import { isNewerRelease } from '../src/shared/release-version'
+import { parseYaml } from '../src/main/utils/yaml'
+
+test('stable update checks skip older manifests and preserve the exact release tag for both drawers', async () => {
+  const source = ts.createSourceFile(
+    'autoUpdater.ts',
+    readFileSync('src/main/resolve/autoUpdater.ts', 'utf8'),
+    ts.ScriptTarget.ES2022,
+    true
+  )
+  const code = source.statements
+    .filter(ts.isFunctionDeclaration)
+    .filter((node) =>
+      ['checkUpdate', 'getGitHubAuthHeaders', 'resolveReleaseTag'].includes(node.name?.text ?? '')
+    )
+    .map((node) => node.getText(source))
+    .join('\n')
+  let manifest = ''
+  const deps = {
+    process: { platform: 'win32' },
+    app: { getVersion: () => '4.26.12-2' },
+    getAppConfig: async () => ({ updateChannel: 'stable' }),
+    getControledMihomoConfig: async () => ({ 'mixed-port': 0 }),
+    getGitHubToken: async () => '',
+    axios: { get: async () => ({ data: manifest }) },
+    UPDATE_MANIFEST_URLS: { stable: 'fixture' },
+    __KOKOROBOX_BUILD_NUMBER__: 100,
+    parseYaml,
+    isNewerRelease,
+    tr: (message: string) => message
+  }
+  const check = new Function(
+    'exports',
+    ...Object.keys(deps),
+    ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+    }).outputText + '\nreturn checkUpdate'
+  )({}, ...Object.values(deps)) as () => Promise<AppVersion | undefined>
+  manifest = 'version: 4.26.12-1'
+  assert.equal(await check(), undefined)
+  manifest = 'version: 4.26.12-3\ntag: v4.26.12-3\nchangelog: New'
+  assert.deepEqual(await check(), { version: '4.26.12-3', tag: 'v4.26.12-3', changelog: 'New' })
+  manifest = 'version: 4.26.12-3\ntag: v4.26.12-4'
+  await assert.rejects(check(), /release tag/)
+  manifest = 'version: 4.26.13-rolling-1234567\ntag: rolling'
+  await assert.rejects(check(), /release tag/)
+  const settings = readFileSync('src/renderer/src/components/settings/actions.tsx', 'utf8')
+  assert.match(settings, /setUpdate\(nextVersion\)/)
+  assert.match(settings, /<UpdaterDrawer[^>]*[\s\S]*?tag=\{update\.tag\}/)
+  const button = readFileSync('src/renderer/src/components/updater/updater-button.tsx', 'utf8')
+  assert.match(button, /tag=\{latest\.tag\}/)
+})
 
 function fixture() {
   const calls: string[] = []

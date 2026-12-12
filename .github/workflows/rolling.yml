@@ -72,3 +72,4 @@ jobs:
       channel: rolling
       version: ${{ needs.prepare.outputs.version }}
       release_tag: rolling
+      build_number: ${{ needs.prepare.outputs.build_number }}

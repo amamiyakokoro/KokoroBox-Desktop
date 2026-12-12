@@ -24,6 +24,7 @@ import {
   targetId
 } from './release-artifacts.ts'
 import { compareVersions, normalizeVersion, planRelease } from './release-plan.ts'
+import { isNewerRelease } from '../src/shared/release-version.ts'
 import {
   sparkleAppcastName,
   sparkleDownloadURLPrefix,
@@ -76,6 +77,25 @@ test('manual releases default to package version and reject mismatched or unsafe
     assert.throws(() => normalizeVersion(version))
   assert.throws(() => planRelease({ ...base, event: 'unexpected' }))
   assert.throws(() => planRelease({ ...base, event: 'rolling', sha: 'unknown' }))
+})
+
+test('update checks follow stable revision ordering and use build numbers for rolling hashes', () => {
+  assert.equal(isNewerRelease('4.26.12-2', '4.26.12-1', 100), false)
+  assert.equal(isNewerRelease('4.26.12-2', '4.26.12-2', 100), false)
+  assert.equal(isNewerRelease('4.26.12-2', '4.26.12-10', 100), true)
+  assert.equal(isNewerRelease('4.26.12-2', '4.26.12', 100), true)
+  assert.equal(isNewerRelease('4.26.12', '4.26.12-10', 100), false)
+  assert.equal(isNewerRelease('4.27.1-1', '4.26.12-2', 100), false)
+  const first = '4.26.13-rolling-fffffff'
+  const second = '4.26.13-rolling-1000000'
+  assert.equal(isNewerRelease('4.26.12-2', first, 100), true)
+  assert.equal(isNewerRelease(first, '4.26.12-2', 100), false)
+  assert.equal(isNewerRelease(first, '4.26.13-1', 100), true)
+  assert.equal(isNewerRelease('4.26.13-1', second, 100, 105), false)
+  assert.equal(isNewerRelease(first, second, 101, 102), true)
+  assert.equal(isNewerRelease(second, first, 102, 101), false)
+  assert.equal(isNewerRelease(first, second, 101), false)
+  assert.equal(isNewerRelease(first, first, 101, 102), false)
 })
 
 test('rolling versions use one commit and do not regress behind newer stable tags', () => {
@@ -553,8 +573,10 @@ for (const problem of ['missing', 'tampered', 'malformed-provenance']) {
 test('rolling metadata keeps the dedicated rolling tag', () => {
   const version = '2.26.9-rolling-1234567'
   fixtures((source, output) => {
-    collectArtifacts(version, 'rolling', sha, source, output, '- Rolling change')
-    assert.equal(parse(readFileSync(path.join(output, 'latest.yml'), 'utf8')).tag, 'rolling')
+    collectArtifacts(version, 'rolling', sha, source, output, '- Rolling change', 2100)
+    const latest = parse(readFileSync(path.join(output, 'latest.yml'), 'utf8'))
+    assert.equal(latest.tag, 'rolling')
+    assert.equal(latest.buildNumber, 2100)
   }, version)
 })
 
@@ -696,6 +718,16 @@ test('workflows gate publication on all builds and do not invoke upstream-only s
   )
   const publish = readFileSync('.github/workflows/publish.yml', 'utf8')
   const publishWorkflow = workflow('publish')
+  for (const pipeline of [rolling, release]) {
+    assert.equal(
+      pipeline.jobs.publish.with.build_number,
+      githubExpression('needs.prepare.outputs.build_number')
+    )
+  }
+  assert.equal(
+    publishWorkflow.jobs.publish.env.KOKOROBOX_BUILD_NUMBER,
+    githubExpression('inputs.build_number')
+  )
   assert.equal(publishWorkflow.on.workflow_call.secrets.LINUX_GPG_PRIVATE_KEY.required, true)
   assert.equal(publishWorkflow.on.workflow_call.secrets.LINUX_GPG_PASSPHRASE.required, true)
   assert.equal(publishWorkflow.on.workflow_call.inputs.linux_gpg_fingerprint, undefined)

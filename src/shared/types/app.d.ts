@@ -1,6 +1,7 @@
 interface AppVersion {
   version: string
   tag?: string
+  buildNumber?: number
   changelog: string
 }
 
