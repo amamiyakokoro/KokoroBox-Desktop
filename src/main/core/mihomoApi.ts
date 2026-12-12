@@ -582,7 +582,10 @@ const mihomoConnections = async (): Promise<void> => {
     const data = e.data as string
     connectionsRetry = 10
     try {
-      mainWindow?.webContents.send('mihomoConnections', JSON.parse(data) as ControllerConnections)
+      const snapshot = JSON.parse(data) as ControllerConnections
+      // Mihomo encodes an empty connection list as null.
+      if (snapshot.connections === null) snapshot.connections = []
+      mainWindow?.webContents.send('mihomoConnections', snapshot)
     } catch {
       // ignore
     }

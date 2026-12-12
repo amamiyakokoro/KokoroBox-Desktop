@@ -41,6 +41,60 @@ function action(
 const hook = 'src/renderer/src/hooks/use-app-config.tsx'
 const core = 'src/renderer/src/components/settings/core-runtime-config.tsx'
 
+test('Mihomo null connection snapshots reach every renderer as an empty list', async () => {
+  const snapshots: ControllerConnections[] = []
+  const ws = { onmessage: (_event: { data: string }) => {} }
+  const connect = action('src/main/core/mihomoApi.ts', 'mihomoConnections', {
+    getAppConfig: async () => ({}),
+    mihomoWs: async () => ws,
+    mihomoConnectionsWs: null,
+    connectionsRetry: 0,
+    mainWindow: {
+      webContents: {
+        send: (_event: string, info: ControllerConnections) => snapshots.push(structuredClone(info))
+      }
+    }
+  })
+  await connect()
+  for (const connections of [[{ id: 'a' }], null, [], undefined]) {
+    ws.onmessage({ data: JSON.stringify({ connections, downloadTotal: 5 }) })
+  }
+  assert.deepEqual(snapshots, [
+    { connections: [{ id: 'a' }], downloadTotal: 5 },
+    { connections: [], downloadTotal: 5 },
+    { connections: [], downloadTotal: 5 },
+    { downloadTotal: 5 }
+  ])
+})
+
+test('system proxy refreshes preserve unsaved edits and follow the live enable switch', async () => {
+  const file = 'src/renderer/src/components/settings/network/system-proxy-settings.tsx'
+  const sysProxy = { enable: true, host: 'saved.example', bypass: ['saved'], pacScript: 'saved' }
+  const draft = { enable: false, host: 'draft.example', bypass: ['draft'], pacScript: 'draft' }
+  let values = draft
+  const originSetValues = (update: (prev: typeof draft) => typeof draft): void => {
+    values = update(values)
+  }
+  const syncValuesFromSysProxy = action(file, 'syncValuesFromSysProxy', { originSetValues })
+  for (const changed of [true, false]) {
+    const refresh = action(
+      file,
+      (node) =>
+        ts.isCallExpression(node) &&
+        node.expression.getText() === 'useEffect' &&
+        node.arguments[0].getText().includes('syncValuesFromSysProxy')
+          ? node.arguments[0]
+          : undefined,
+      { appConfig: { sysProxy }, sysProxy, changed, originSetValues, syncValuesFromSysProxy }
+    )
+    await refresh()
+    assert.equal(values.enable, true)
+    assert.equal(values.host, changed ? draft.host : sysProxy.host)
+    assert.deepEqual(values.bypass, changed ? draft.bypass : sysProxy.bypass)
+    assert.equal(values.pacScript, changed ? draft.pacScript : sysProxy.pacScript)
+  }
+})
+
 test('TUN firewall repair reports failures with details and never restarts the core', async () => {
   for (const failure of [undefined, 'Add(mihomo) failed: 0x80070005']) {
     const calls: string[] = []

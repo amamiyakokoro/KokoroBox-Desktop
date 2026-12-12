@@ -107,8 +107,16 @@ const Sysproxy: React.FC<Props> = ({ embedded = false }) => {
     }))
   }
   useEffect(() => {
+    if (!appConfig) return
+    if (changed) {
+      // The sidebar and tray own the live switch. Other fields belong to the draft.
+      originSetValues((prev) =>
+        prev.enable === sysProxy.enable ? prev : { ...prev, enable: sysProxy.enable }
+      )
+      return
+    }
     syncValuesFromSysProxy(sysProxy)
-  }, [sysProxy])
+  }, [sysProxy, changed])
   const [openEditor, setOpenEditor] = useState(false)
   const [openPacEditor, setOpenPacEditor] = useState(false)
   const [openUwpLoopback, setOpenUwpLoopback] = useState(false)
