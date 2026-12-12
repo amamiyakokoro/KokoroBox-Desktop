@@ -182,3 +182,97 @@ test('macOS DNS settings release the lease immediately and only acquire it for a
   await patch({ autoSetDNSMode: 'none' })
   assert.deepEqual(calls, ['acquire DNS', 'release DNS'])
 })
+
+test('offline detection samples the latest network at the configured interval and ignores virtual adapters', async () => {
+  const calls: string[] = []
+  const settings = {
+    networkDetectionInterval: 3,
+    networkDetectionBypass: [' lab '],
+    sysProxy: { enable: true }
+  }
+  type Snapshot = { online: boolean; defaultInterface: string }
+  let publish!: (context: Snapshot) => void
+  let timer!: { run: () => Promise<void>; ms: number; cancelled: boolean }
+  const adapters: Record<string, { internal: boolean; address: string }[]> = {
+    'Lab VM': [{ internal: false, address: '10.0.0.1' }],
+    loopback: [{ internal: true, address: '127.0.0.1' }],
+    utun9: [{ internal: false, address: '198.18.0.1' }],
+    CustomTun: [{ internal: false, address: '10.1.0.1' }],
+    en0: [{ internal: false, address: 'fe80::1' }]
+  }
+  const mocks: Record<string, unknown> = {
+    '../config': {
+      getAppConfig: async () => settings,
+      getControledMihomoConfig: async () => ({ tun: { device: 'CustomTun' } })
+    },
+    '../sys/interface': { getInterfaces: () => adapters },
+    '../sys/network-context': {
+      observeNetworkContext: (notify: typeof publish) => {
+        publish = notify
+        return () => {}
+      }
+    },
+    '../sys/sysproxy': { triggerSysProxy: async (on: boolean) => calls.push('proxy ' + on) },
+    '../service/api': {},
+    './dns-lease-controller': { createDnsLeaseController: () => ({}) },
+    '../utils/log': { appendAppLog: (message: string) => assert.fail(message) }
+  }
+  const network = {} as typeof import('../src/main/core/network')
+  const code = ts.transpileModule(readFileSync('src/main/core/network.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText
+  new Function('require', 'exports', 'setTimeout', 'clearTimeout', code)(
+    (id: string) => mocks[id],
+    network,
+    (run: () => Promise<void>, ms: number) => {
+      const handle = { run, ms, cancelled: false, unref: () => {} }
+      timer = handle
+      return handle
+    },
+    (handle: typeof timer) => {
+      handle.cancelled = true
+    }
+  )
+  const controller = {
+    shouldStartCore: (down: boolean) => down,
+    startCore: async () => {
+      calls.push('start')
+    },
+    stopCore: async () => {
+      calls.push('stop')
+    }
+  }
+  await network.startNetworkDetectionController(controller)
+  assert.equal(timer.ms, 3000)
+  publish({ online: true, defaultInterface: 'Lab VM' })
+  assert.deepEqual(calls, [])
+  await timer.run()
+  await timer.run()
+  assert.deepEqual(calls.splice(0), ['proxy false', 'stop'])
+  assert.equal(network.isCorePausedForNetwork(), true)
+
+  adapters.en0.push({ internal: false, address: '192.0.2.42' })
+  await timer.run()
+  assert.deepEqual(calls.splice(0), ['start', 'proxy true'])
+  assert.equal(network.isCorePausedForNetwork(), false)
+  publish({ online: false, defaultInterface: 'en0' })
+  publish({ online: true, defaultInterface: 'en0' })
+  await timer.run()
+  assert.deepEqual(calls, [])
+
+  const old = timer
+  settings.networkDetectionInterval = 1
+  settings.networkDetectionBypass = ['different']
+  await network.startNetworkDetectionController(controller)
+  assert.equal(old.cancelled, true)
+  assert.equal(timer.ms, 1000)
+  delete adapters.en0
+  publish({ online: true, defaultInterface: 'Lab VM' })
+  await timer.run()
+  assert.deepEqual(calls, [])
+  publish({ online: false, defaultInterface: 'Lab VM' })
+  await timer.run()
+  assert.deepEqual(calls, ['proxy false', 'stop'])
+  network.stopNetworkDetection()
+  assert.equal(timer.cancelled, true)
+})

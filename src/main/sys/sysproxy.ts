@@ -106,7 +106,7 @@ export function startSysproxyNetworkRecovery(): void {
     sysproxyNetworkTimer = setTimeout(() => {
       sysproxyNetworkTimer = null
       void (async () => {
-        const { sysProxy, onlyActiveDevice = false } = await getAppConfig()
+        const { sysProxy, onlyActiveDevice = false, networkDetection } = await getAppConfig()
         if (
           generation !== sysproxyNetworkGeneration ||
           proxyRequest !== triggerSysProxyRequest ||
@@ -114,6 +114,8 @@ export function startSysproxyNetworkRecovery(): void {
         ) {
           return
         }
+        // The offline controller restores the proxy after restarting the core.
+        if (networkDetection && (await import('../core/network')).isCorePausedForNetwork()) return
         if (process.platform === 'darwin') {
           try {
             if ((await getServiceMeta()).capabilities.sysproxyNetworkReconcile) return

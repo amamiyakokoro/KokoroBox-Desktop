@@ -76,8 +76,23 @@ const BehaviorSettings: React.FC<Props> = ({
     }
   }
 
-  const [bypass, setBypass] = useState(networkDetectionBypass)
-  const [interval, setInterval] = useState(Math.max(networkDetectionInterval || 10, 1))
+  const [bypassDraft, setBypass] = useState<string[]>()
+  const [intervalDraft, setInterval] = useState<number>()
+  const bypass = bypassDraft ?? networkDetectionBypass
+  const interval = intervalDraft ?? Math.max(networkDetectionInterval || 10, 1)
+
+  const saveDetection = async (patch: Partial<AppConfig>): Promise<boolean> => {
+    const saved = await patchAppConfig(patch)
+    if (!saved) return false
+    try {
+      if (saved.networkDetection) await startNetworkDetection()
+      else await stopNetworkDetection()
+      return true
+    } catch (error) {
+      notify(error, { variant: 'danger' })
+      return false
+    }
+  }
 
   useEffect(() => {
     setPauseSSIDInput(pauseSSIDArray)
@@ -284,14 +299,7 @@ const BehaviorSettings: React.FC<Props> = ({
             <Switch
               size="sm"
               isSelected={networkDetection}
-              onChange={(v) => {
-                patchAppConfig({ networkDetection: v })
-                if (v) {
-                  startNetworkDetection()
-                } else {
-                  stopNetworkDetection()
-                }
-              }}
+              onChange={(v) => void saveDetection({ networkDetection: v })}
             >
               <Switch.Content>
                 <Switch.Control>
@@ -317,8 +325,8 @@ const BehaviorSettings: React.FC<Props> = ({
                   <PendingFieldAction
                     isVisible={interval !== networkDetectionInterval}
                     onPress={async () => {
-                      if (!(await patchAppConfig({ networkDetectionInterval: interval }))) return
-                      await startNetworkDetection()
+                      if (await saveDetection({ networkDetectionInterval: interval }))
+                        setInterval(undefined)
                     }}
                   />
                 </div>
@@ -331,10 +339,10 @@ const BehaviorSettings: React.FC<Props> = ({
                 )}
               >
                 <PendingFieldAction
-                  isVisible={bypass.length != networkDetectionBypass.length}
+                  isVisible={JSON.stringify(bypass) !== JSON.stringify(networkDetectionBypass)}
                   onPress={async () => {
-                    if (!(await patchAppConfig({ networkDetectionBypass: bypass }))) return
-                    await startNetworkDetection()
+                    if (await saveDetection({ networkDetectionBypass: bypass }))
+                      setBypass(undefined)
                   }}
                 />
               </SettingItem>
