@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { createInterface } from 'node:readline'
 import ts from 'typescript'
 import {
   resolveCoreHookDirectory,
@@ -47,7 +50,75 @@ test('direct Mihomo processes cannot create a visible Windows console', () => {
   )
 })
 
-test('Windows TUN checks elevation and follows the running core state after a restart', async () => {
+test('a direct core exiting during PID inspection reports its startup error without saving a stale PID', async () => {
+  const source = ts.createSourceFile(
+    'manager.ts',
+    readFileSync('src/main/core/manager.ts', 'utf8'),
+    ts.ScriptTarget.Latest
+  )
+  const start = source.statements.find(
+    (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'startCore'
+  )
+  assert.ok(start)
+  const { outputText } = ts.transpileModule(start.getText(source), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  })
+  const child = Object.assign(new EventEmitter(), {
+    pid: 123,
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    exitCode: null as number | null,
+    signalCode: null
+  })
+  let wrotePid = false
+  const noop = async (): Promise<void> => {}
+  const dependencies = {
+    process: { platform: 'win32' },
+    getAppConfig: async () => ({}),
+    getControledMihomoConfig: async () => ({}),
+    getProfileConfig: async () => ({}),
+    resolveCoreStartupMode,
+    mihomoCorePath: () => 'mihomo.exe',
+    generateProfile: noop,
+    stopCore: noop,
+    setMihomoLogSource: noop,
+    createCoreEnvironment: () => ({}),
+    appendAppLog: noop,
+    createCoreSpawnArgs: () => [],
+    ctlParam: '-ext-ctl-pipe',
+    createProviderInitializationTracker: () => ({}),
+    getRuntimeConfig: async () => ({}),
+    createLogWritable: () => new PassThrough(),
+    directCoreState: { retry: 0 },
+    spawn: () => child,
+    os: { setPriority: noop, constants: { priority: {} } },
+    handleDirectCoreLogData: noop,
+    flushDirectCoreLogNotifications: noop,
+    tr: (_key: string, [message]: string[]) => message,
+    createInterface,
+    captureCoreProcess: async () => {
+      child.stderr.end('Parse config error: invalid listener\n')
+      child.stdout.end()
+      child.exitCode = 1
+      child.emit('close', 1, null)
+      return null
+    },
+    dataDir: () => 'fixture',
+    path: { join: () => 'fixture/core.pid' },
+    writeFile: async () => {
+      wrotePid = true
+    }
+  }
+  const startCore = new Function(
+    'exports',
+    ...Object.keys(dependencies),
+    outputText + '\nreturn startCore'
+  )({}, ...Object.values(dependencies))
+  await assert.rejects(startCore(), /code: 1.*\nParse config error: invalid listener/)
+  assert.equal(wrotePid, false)
+})
+
+test('TUN verifies elevation on Windows and manages DNS on macOS across restarts', async () => {
   const source = ts.createSourceFile(
     'manager.ts',
     readFileSync('src/main/core/manager.ts', 'utf8'),

@@ -638,18 +638,25 @@ export async function startCore(
     windowsHide: process.platform === 'win32'
   })
   directCoreState.child = child
-  if (child.pid) {
+  // Register all child listeners synchronously before process inspection can yield.
+  const identitySaved = Promise.resolve().then(async () => {
+    if (!child.pid) return
     try {
       const identity = await captureCoreProcess(child.pid, corePath)
+      if (directCoreState.child !== child || child.exitCode !== null || child.signalCode !== null) {
+        return
+      }
       await writeFile(
         path.join(dataDir(), 'core.pid'),
         identity ? JSON.stringify(identity) : child.pid.toString(),
         { mode: 0o600 }
       )
     } catch (error) {
-      await appendAppLog(`[Manager]: persist direct core identity failed, ${error}\n`)
+      await appendAppLog(`[Manager]: persist direct core identity failed, ${error}\n`).catch(
+        () => {}
+      )
     }
-  }
+  })
   let startupOutput = ''
   let configurationRejected = false
   let spawnError: Error | undefined
@@ -680,6 +687,7 @@ export async function startCore(
     }
   }
   if (detached) {
+    await identitySaved
     child.unref()
     return new Promise((resolve) => {
       resolve([new Promise(() => {})])
@@ -687,6 +695,8 @@ export async function startCore(
   }
   child.on('close', async (code, signal) => {
     flushDirectCoreLogNotifications()
+    await identitySaved
+    if (directCoreState.child !== child) return
     await appendAppLog(`[Manager]: Core closed, code: ${code}, signal: ${signal}\n`)
     if (!configurationRejected && directCoreState.retry) {
       await appendAppLog(`[Manager]: Try Restart Core\n`)
@@ -728,12 +738,16 @@ export async function startCore(
     let controllerReady = false
     let providersReady = false
     let completing = false
+    let settled = false
+    let timeout: NodeJS.Timeout | undefined
 
-    return new Promise((resolve, reject) => {
+    const ready = new Promise<Promise<void>[]>((resolve, reject) => {
       if (!child.stdout) {
         reject(startupFailure('Core stdout is unavailable'))
         return
       }
+      timeout = setTimeout(() => reject(startupFailure('Timed out waiting for core logs')), 30_000)
+      timeout.unref()
       const lines = createInterface({ input: child.stdout })
       child.once('close', (code, signal) => {
         lines.close()
@@ -743,7 +757,7 @@ export async function startCore(
       lines.on('line', (line) => {
         const handleLine = async (): Promise<void> => {
           await handleCoreOutput(line, reject)
-          if (initialized) return
+          if (settled || initialized) return
 
           providerTracker.track(line)
           providersReady ||= providerTracker.isReady(line)
@@ -753,11 +767,17 @@ export async function startCore(
           completing = true
           await startMihomoApiStreams()
           await waitForMihomoReady()
+          await identitySaved
+          if (settled) return
           initialized = true
           resolve([completeCoreInitialization(logLevel, Boolean(tun?.enable), startupOutput)])
         }
         handleLine().catch(reject)
       })
+    })
+    return ready.finally(() => {
+      settled = true
+      clearTimeout(timeout)
     })
   }
 
@@ -773,6 +793,7 @@ export async function startCore(
         .then(async () => {
           initialized = true
           await startMihomoApiStreams()
+          await identitySaved
           resolve([completeCoreInitialization(logLevel, Boolean(tun?.enable), startupOutput)])
         })
         .catch((error) => reject(startupFailure(error)))
