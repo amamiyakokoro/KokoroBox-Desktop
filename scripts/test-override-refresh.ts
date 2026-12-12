@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import ts from 'typescript'
 import { assertManagedConfig } from '../src/shared/managed-id'
+import { parseYaml } from '../src/main/utils/yaml'
 
 function fixture(initial: OverrideItem[] = [], active: string[] = []) {
   const files = new Map<string, string>([
@@ -55,7 +56,7 @@ function fixture(initial: OverrideItem[] = [], active: string[] = []) {
       }
     },
     https: { __esModule: true, default: { Agent: class {} } },
-    '../utils/yaml': { parseYaml: JSON.parse, stringifyYaml: JSON.stringify },
+    '../utils/yaml': { parseYaml, stringifyYaml: JSON.stringify },
     '../utils/userAgent': { getUserAgent: async () => 'test' },
     '../utils/pinnedHttpsAgent': { createPinnedHttpsAgent: () => ({}) },
     './atomic-file': {
@@ -190,6 +191,24 @@ test('switching back to the original type recovers files left by an earlier vers
   await f.api.updateOverrideItem({ ...remote, ext: 'js' })
   assert.equal((await f.api.getOverrideItem('p'))?.ext, 'js')
   assert.equal(await f.api.getOverride('p', 'js'), 'previous script')
+})
+
+test('malformed YAML cannot install a global override or replace a working remote file', async () => {
+  const f = fixture([remote])
+  const add = f.api.addOverrideItem({ ...remote, id: 'new', global: true })
+  await tick()
+  f.requests[0]({ data: 'rules: [' })
+  await assert.rejects(add)
+  assert.equal(f.files.has('/mock/new.yaml'), false)
+  const refresh = f.api.addOverrideItem(remote)
+  await tick()
+  f.requests[1]({ data: 'Subscription expired' })
+  await assert.rejects(refresh, /YAML mapping/)
+  assert.equal(f.files.get('/mock/p.yaml'), 'original')
+  assert.equal(f.configWrites(), 0)
+  assert.deepEqual(f.applied, [])
+  await f.api.addOverrideItem({ id: 'draft', type: 'local', ext: 'yaml', global: true })
+  assert.equal(f.files.get('/mock/draft.yaml'), '')
 })
 
 test('adding a global override and removing active overrides apply the saved configuration once', async () => {

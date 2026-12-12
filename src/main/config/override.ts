@@ -124,6 +124,11 @@ export async function addOverrideItem(item: Partial<OverrideItem>): Promise<void
       throw new Error(tr('Override changed during refresh. Please retry.'))
     }
     if (!previous && latest) throw new Error('Duplicate override ID')
+    // A new global override is applied immediately. Check syntax before replacing
+    // the file, while still allowing an empty local draft.
+    if (prepared.item.ext === 'yaml' && (prepared.item.type === 'remote' || prepared.item.global)) {
+      parseYaml(prepared.content, prepared.item.type === 'remote')
+    }
     await setOverrideUnlocked(prepared.item.id, prepared.item.ext, prepared.content)
     prepared.item.updated = Date.now()
     if (latest)
