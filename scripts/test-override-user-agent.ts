@@ -36,6 +36,7 @@ function loadOverrideModule(
     './controledMihomo': {
       getControledMihomoConfig: async () => ({ 'mixed-port': 0 })
     },
+    './profile': {},
     'fs/promises': {
       readFile: async () => '',
       writeFile,

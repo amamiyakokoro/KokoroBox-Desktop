@@ -2,16 +2,17 @@ import { assertManagedConfig } from '../../shared/managed-id'
 import { tr } from '../../shared/i18n'
 import { overrideConfigPath, overridePath } from '../utils/dirs'
 import { getControledMihomoConfig } from './controledMihomo'
-import { readFile, rm } from 'fs/promises'
+import { copyFile, readFile, rm } from 'fs/promises'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { existsSync } from 'fs'
+import { constants, existsSync } from 'fs'
 import axios, { AxiosResponse } from 'axios'
 import https from 'https'
 import { parseYaml, stringifyYaml } from '../utils/yaml'
 import { getUserAgent } from '../utils/userAgent'
 import { createPinnedHttpsAgent } from '../utils/pinnedHttpsAgent'
 import { writePrivateTextFileAtomic } from './atomic-file'
+import { applyCurrentProfile, getCurrentProfileItem } from './profile'
 
 let overrideConfig: OverrideConfig // override.yaml
 let writePromise: Promise<void> = Promise.resolve()
@@ -74,8 +75,22 @@ async function updateOverrideItemUnlocked(item: OverrideItem): Promise<void> {
   if (index === -1) {
     throw new Error('Override not found')
   }
+  const previous = config.items[index]
   config.items[index] = item
-  await setOverrideConfigUnlocked(config)
+  if (previous.ext === item.ext) return setOverrideConfigUnlocked(config)
+
+  const source = overridePath(item.id, previous.ext)
+  const target = overridePath(item.id, item.ext)
+  // Older versions could change the index without moving the file. Allow switching back.
+  if (!existsSync(source) && existsSync(target)) return setOverrideConfigUnlocked(config)
+  await copyFile(source, target, constants.COPYFILE_EXCL)
+  try {
+    await setOverrideConfigUnlocked(config)
+  } catch (error) {
+    await rm(target, { force: true })
+    throw error
+  }
+  await rm(source, { force: true })
 }
 
 export function setOverrideConfig(config: OverrideConfig): Promise<void> {
@@ -84,8 +99,11 @@ export function setOverrideConfig(config: OverrideConfig): Promise<void> {
 export function updateOverrideItem(item: OverrideItem): Promise<void> {
   return withMutation(() => updateOverrideItemUnlocked(item))
 }
-export function removeOverrideItem(id: string): Promise<void> {
-  return withMutation(() => removeOverrideItemUnlocked(id))
+export async function removeOverrideItem(id: string): Promise<void> {
+  const item = await withMutation(() => removeOverrideItemUnlocked(id))
+  if (item && (item.global || (await getCurrentProfileItem()).override?.includes(id))) {
+    await applyCurrentProfile()
+  }
 }
 export function setOverride(id: string, ext: 'js' | 'yaml', content: string): Promise<void> {
   return withMutation(() => setOverrideUnlocked(id, ext, content))
@@ -113,14 +131,17 @@ export async function addOverrideItem(item: Partial<OverrideItem>): Promise<void
     else config.items.push(prepared.item)
     await setOverrideConfigUnlocked(config)
   })
+  if (!previous && prepared.item.global) await applyCurrentProfile()
 }
 
-async function removeOverrideItemUnlocked(id: string): Promise<void> {
+async function removeOverrideItemUnlocked(id: string): Promise<OverrideItem | undefined> {
   const config = await getOverrideConfig()
-  const item = await getOverrideItem(id)
-  config.items = config.items?.filter((item) => item.id !== id)
+  const item = config.items.find((entry) => entry.id === id)
+  if (!item) return
+  config.items = config.items.filter((entry) => entry.id !== id)
   await setOverrideConfigUnlocked(config)
-  await rm(overridePath(id, item?.ext || 'js'), { force: true })
+  await rm(overridePath(id, item.ext), { force: true })
+  return item
 }
 
 async function prepareOverride(

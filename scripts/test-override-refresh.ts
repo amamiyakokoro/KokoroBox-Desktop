@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
+import { constants, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import ts from 'typescript'
 import { assertManagedConfig } from '../src/shared/managed-id'
 
-function fixture(initial: OverrideItem[] = []) {
+function fixture(initial: OverrideItem[] = [], active: string[] = []) {
   const files = new Map<string, string>([
     ['/mock/override.yaml', JSON.stringify({ items: initial })]
   ])
   for (const item of initial) files.set(`/mock/${item.id}.${item.ext}`, 'original')
   const requests: ((value: { data: string }) => void)[] = []
   let configWrites = 0
+  let failWrite = false
+  const applied: string[][] = []
   const dependencies: Record<string, unknown> = {
     'node:crypto': { randomUUID },
     'node:util': { isDeepStrictEqual },
@@ -23,13 +25,25 @@ function fixture(initial: OverrideItem[] = []) {
       overridePath: (id: string, ext: string) => `/mock/${id}.${ext}`
     },
     './controledMihomo': { getControledMihomoConfig: async () => ({ 'mixed-port': 0 }) },
+    './profile': {
+      getCurrentProfileItem: async () => ({ override: active }),
+      applyCurrentProfile: async () => {
+        const config = JSON.parse(files.get('/mock/override.yaml')!) as OverrideConfig
+        applied.push(config.items.map((item) => item.id))
+      }
+    },
     'fs/promises': {
+      copyFile: async (source: string, target: string, flags: number) => {
+        if (!files.has(source)) throw new Error('missing source')
+        if (flags & constants.COPYFILE_EXCL && files.has(target)) throw new Error('target exists')
+        files.set(target, files.get(source)!)
+      },
       readFile: async (path: string) => files.get(path) || '',
       rm: async (path: string) => {
         files.delete(path)
       }
     },
-    fs: { existsSync: (path: string) => files.has(path) },
+    fs: { constants, existsSync: (path: string) => files.has(path) },
     axios: {
       __esModule: true,
       default: {
@@ -46,7 +60,10 @@ function fixture(initial: OverrideItem[] = []) {
     '../utils/pinnedHttpsAgent': { createPinnedHttpsAgent: () => ({}) },
     './atomic-file': {
       writePrivateTextFileAtomic: async (path: string, content: string) => {
-        if (path === '/mock/override.yaml') configWrites++
+        if (path === '/mock/override.yaml') {
+          if (failWrite) throw new Error('index write failed')
+          configWrites++
+        }
         files.set(path, content)
       }
     }
@@ -63,7 +80,16 @@ function fixture(initial: OverrideItem[] = []) {
     assert.ok(Object.hasOwn(dependencies, name), name)
     return dependencies[name]
   }, exports)
-  return { api: exports, files, requests, configWrites: () => configWrites }
+  return {
+    api: exports,
+    files,
+    requests,
+    applied,
+    configWrites: () => configWrites,
+    failIndexWrite: () => {
+      failWrite = true
+    }
+  }
 }
 const remote = {
   id: 'p',
@@ -131,4 +157,54 @@ test('the mutation queue recovers from a failed operation and accepts the next u
   await assert.rejects(f.api.updateOverrideItem({ ...remote, id: 'missing' }), /Override not found/)
   await f.api.updateOverrideItem({ ...remote, name: 'New name' })
   assert.equal((await f.api.getOverrideConfig()).items[0].name, 'New name')
+})
+
+test('changing an override type preserves its contents and deletion removes the moved file', async () => {
+  const f = fixture([remote])
+  await f.api.updateOverrideItem({ ...remote, ext: 'js' })
+  assert.equal((await f.api.getOverrideItem('p'))?.ext, 'js')
+  assert.equal(await f.api.getOverride('p', 'js'), 'original')
+  assert.equal(f.files.has('/mock/p.yaml'), false)
+  await f.api.removeOverrideItem('p')
+  assert.equal(f.files.has('/mock/p.js'), false)
+})
+
+test('a failed type change keeps the old file and never overwrites another file', async () => {
+  const f = fixture([remote])
+  const update = () => f.api.updateOverrideItem({ ...remote, ext: 'js' })
+  f.files.set('/mock/p.js', 'existing')
+  await assert.rejects(update(), /target exists/)
+  assert.equal(f.files.get('/mock/p.js'), 'existing')
+  f.files.delete('/mock/p.js')
+  f.failIndexWrite()
+  await assert.rejects(update(), /index write failed/)
+  assert.equal(f.files.has('/mock/p.js'), false)
+  assert.equal((await f.api.getOverrideItem('p'))?.ext, 'yaml')
+  assert.equal(await f.api.getOverride('p', 'yaml'), 'original')
+})
+
+test('switching back to the original type recovers files left by an earlier version', async () => {
+  const f = fixture([remote])
+  f.files.delete('/mock/p.yaml')
+  f.files.set('/mock/p.js', 'previous script')
+  await f.api.updateOverrideItem({ ...remote, ext: 'js' })
+  assert.equal((await f.api.getOverrideItem('p'))?.ext, 'js')
+  assert.equal(await f.api.getOverride('p', 'js'), 'previous script')
+})
+
+test('adding a global override and removing active overrides apply the saved configuration once', async () => {
+  const f = fixture([remote], [remote.id])
+  await f.api.addOverrideItem({ id: 'other', type: 'local', ext: 'yaml', file: 'rules: []' })
+  await f.api.removeOverrideItem('other')
+  assert.deepEqual(f.applied, [])
+  const add = f.api.addOverrideItem({ ...remote, id: '', global: true })
+  await tick()
+  assert.deepEqual(f.applied, [])
+  f.requests[0]({ data: 'rules: []' })
+  await add
+  const global = (await f.api.getOverrideConfig()).items[1]
+  assert.deepEqual(f.applied, [['p', global.id]])
+  await f.api.removeOverrideItem(global.id)
+  await f.api.removeOverrideItem(remote.id)
+  assert.deepEqual(f.applied, [['p', global.id], ['p'], []])
 })
