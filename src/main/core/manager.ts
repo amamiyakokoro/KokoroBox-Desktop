@@ -746,8 +746,49 @@ export async function startCore(
         reject(startupFailure('Core stdout is unavailable'))
         return
       }
-      timeout = setTimeout(() => reject(startupFailure('Timed out waiting for core logs')), 30_000)
-      timeout.unref()
+      const currentChild = (): boolean =>
+        directCoreState.child === child && child.exitCode === null && child.signalCode === null
+      const complete = async (): Promise<void> => {
+        if (settled || completing) return
+        if (!currentChild()) throw startupFailure('Core stopped during startup')
+        completing = true
+        clearTimeout(timeout)
+        await startMihomoApiStreams()
+        await waitForMihomoReady()
+        await identitySaved
+        if (settled) return
+        if (!currentChild()) throw startupFailure('Core stopped during startup')
+        initialized = true
+        resolve([completeCoreInitialization(logLevel, Boolean(tun?.enable), startupOutput)])
+      }
+
+      // Custom cores can omit readiness logs. Probe the controller before giving a
+      // slow start one more interval, and never stop a newer process on timeout.
+      const probe = async (retry: boolean): Promise<void> => {
+        if (settled || completing) return
+        if (!currentChild()) throw startupFailure('Core stopped during startup')
+        try {
+          await mihomoConfig()
+        } catch {
+          if (settled || completing) return
+          if (retry && currentChild()) return scheduleProbe(false)
+          completing = true
+          await withRuntimeWrite(async () => {
+            if (!currentChild()) return
+            directCoreState.child = undefined
+            await stopChildProcess(child)
+            await identitySaved
+            if (!directCoreState.child) await rm(path.join(dataDir(), 'core.pid'), { force: true })
+          })
+          throw startupFailure('Timed out waiting for core logs')
+        }
+        await complete()
+      }
+      const scheduleProbe = (retry: boolean): void => {
+        timeout = setTimeout(() => void probe(retry).catch(reject), 30_000)
+        timeout.unref()
+      }
+      scheduleProbe(true)
       const lines = createInterface({ input: child.stdout })
       child.once('close', (code, signal) => {
         lines.close()
@@ -763,14 +804,7 @@ export async function startCore(
           providersReady ||= providerTracker.isReady(line)
           controllerReady ||= isControllerReadyLog(line)
 
-          if (!controllerReady || !providersReady || completing) return
-          completing = true
-          await startMihomoApiStreams()
-          await waitForMihomoReady()
-          await identitySaved
-          if (settled) return
-          initialized = true
-          resolve([completeCoreInitialization(logLevel, Boolean(tun?.enable), startupOutput)])
+          if (controllerReady && providersReady) await complete()
         }
         handleLine().catch(reject)
       })
