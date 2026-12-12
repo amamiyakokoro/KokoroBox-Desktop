@@ -119,9 +119,9 @@ jobs:
           root = pathlib.Path('test-bin')
           root.mkdir()
           target, service_sha, mihomo_sha = {
-              'win32': ('windows-amd64-v3', 'dcb3273d0138977dd3881aa9623da3075efb9f2820749f577d8757665b4c2270', 'a19205467081988a79f82b07f0f12f39ee646f9f56b9e3c985d5f5ba674ff961'),
-              'linux': ('linux-amd64-v3', '64e7ff3fcde67c509a71148c6dca224285af8607240f127ed0b9d2400565fb5f', '5739d1a88def969f1d693361298005750a05285b83c480d24aead4180a5b57dd'),
-              'darwin': ('darwin-arm64', '0ce3f3e2e505205eba400d1f7e022d719304deea603845a1596d5d1cb20af228', '82964a173f0c8741e22cf361dd9b78da1e8840c02ec0a1af6b5aa849a684aed7'),
+              'win32': ('windows-amd64-v3', 'ba0c87723ea0b3a3b8f3940f7816777fb16c4c77f4d85a5d7f33c7915555647e', 'a19205467081988a79f82b07f0f12f39ee646f9f56b9e3c985d5f5ba674ff961'),
+              'linux': ('linux-amd64-v3', '9662e17731473ef06076733d79d8c9ea8a5b7e90c997e2d79cde8b60643b383f', '5739d1a88def969f1d693361298005750a05285b83c480d24aead4180a5b57dd'),
+              'darwin': ('darwin-arm64', '4a7f2dc8e2fe0aa3a6eb518a34b48762b085e6d252591c0d5451724974b8b640', '82964a173f0c8741e22cf361dd9b78da1e8840c02ec0a1af6b5aa849a684aed7'),
           }[sys.platform]
           windows = sys.platform == 'win32'
           ext = '.exe' if windows else ''
@@ -135,7 +135,7 @@ jobs:
               target = root / (name + ext)
               target.write_bytes(data)
               target.chmod(0o755)
-          service = fetch('amamiyakokoro/kokorobox-service', 'v0.6.18', f'kokorobox-service-{target}{ext}', service_sha)
+          service = fetch('amamiyakokoro/kokorobox-service', 'v0.6.19', f'kokorobox-service-{target}{ext}', service_sha)
           install('kokorobox-service', service)
           archive = fetch('MetaCubeX/mihomo', 'v1.19.35', f'mihomo-{target}-v1.19.35.' + ('zip' if windows else 'gz'), mihomo_sha)
           if windows:
