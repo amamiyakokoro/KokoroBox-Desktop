@@ -257,6 +257,7 @@ interface ProfileItem {
   autoUpdate?: boolean
   kokoro?: {
     settings: KokoroSubscriptionSettings
+    customInterval?: boolean
   }
 }
 

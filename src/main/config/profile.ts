@@ -35,7 +35,7 @@ import { downloadKokoroProfile, type DownloadedKokoroProfile } from '../kokoro/c
 import { validateMihomoProfileContent } from '../kokoro/profile-check'
 import { createPinnedHttpsAgent } from '../utils/pinnedHttpsAgent'
 import { writePrivateTextFileAtomic } from './atomic-file'
-import { parseProfileUpdateInterval } from '../../shared/profile-update'
+import { isValidProfileInterval, parseProfileUpdateInterval } from '../../shared/profile-update'
 
 let profileConfig: ProfileConfig | undefined // profile.yaml
 let profileConfigWritePromise: Promise<void> = Promise.resolve()
@@ -123,7 +123,7 @@ async function changeCurrentProfileUnlocked(id: string): Promise<void> {
   }
 }
 
-async function updateProfileItemUnlocked(item: ProfileItem): Promise<void> {
+async function updateProfileItemUnlocked(item: ProfileItem, edited = false): Promise<void> {
   const config = await getProfileConfig()
   const index = config.items.findIndex((i) => i.id === item.id)
   if (index === -1) {
@@ -131,6 +131,9 @@ async function updateProfileItemUnlocked(item: ProfileItem): Promise<void> {
   }
 
   const oldItem = config.items[index]
+  if (edited && item.kokoro && item.interval !== oldItem.interval) {
+    item.kokoro.customInterval = isValidProfileInterval(item.interval)
+  }
   const shouldRewriteProfile =
     oldItem.ageRecipient !== item.ageRecipient || oldItem.ageIdentity !== item.ageIdentity
   if (shouldRewriteProfile && existsSync(profilePath(item.id))) {
@@ -276,7 +279,7 @@ export function changeCurrentProfile(id: string): Promise<void> {
 }
 
 export async function updateProfileItem(item: ProfileItem): Promise<void> {
-  await withProfileMutation(() => updateProfileItemUnlocked(item))
+  await withProfileMutation(() => updateProfileItemUnlocked(item, true))
   const latest = await getProfileItem(item.id)
   if (latest) await addProfileUpdater(latest)
 }
@@ -315,17 +318,21 @@ async function addProfileItemWithOptions(
 }
 
 export async function addProfileItem(item: Partial<ProfileItem>): Promise<string> {
-  // Manual and scheduled Kokoro refreshes must use the same guarded commit path.
-  if (item.id && item.type === 'remote' && item.kokoro) {
-    await refreshKokoroProfile(item.id)
+  if (item.id && item.type === 'remote') {
+    await refreshRemoteProfile(item.id)
     return item.id
   }
   return await addProfileItemWithOptions(item)
 }
 
-export async function refreshKokoroProfile(id: string): Promise<void> {
+export function refreshKokoroProfile(id: string): Promise<void> {
+  return refreshRemoteProfile(id, true)
+}
+
+async function refreshRemoteProfile(id: string, kokoroOnly = false): Promise<void> {
+  // A batch refresh may have waited on earlier downloads since the list was read.
   const item = await getProfileItem(id)
-  if (item?.type !== 'remote' || !item.kokoro) return
+  if (item?.type !== 'remote' || (kokoroOnly && !item.kokoro)) return
   // Keep the network wait outside the mutation queue so edits/deletions can proceed.
   const prepared = await prepareProfile(item)
   const refreshed = await withProfileMutation(async () => {
@@ -401,16 +408,20 @@ async function prepareProfile(
   switch (newItem.type) {
     case 'remote': {
       if (newItem.kokoro) {
+        const settings = newItem.kokoro.settings
+        newItem.autoUpdate = item.autoUpdate ?? settings.profile_auto_update
         const downloaded =
-          options.downloadedKokoroProfile ?? (await downloadKokoroProfile(newItem.kokoro.settings))
+          options.downloadedKokoroProfile ??
+          (await downloadKokoroProfile({ ...settings, profile_auto_update: newItem.autoUpdate }))
         parseYaml<MihomoConfig>(downloaded.content)
         await validateMihomoProfileContent(downloaded.content)
         newItem.name = item.name || downloaded.profileName
         newItem.verify = true
-        newItem.autoUpdate = newItem.kokoro.settings.profile_auto_update
-        newItem.interval = downloaded.profileUpdateInterval
-          ? downloaded.profileUpdateInterval * 60
-          : 0
+        if (!newItem.kokoro.customInterval && downloaded.profileUpdateInterval) {
+          newItem.interval = downloaded.profileUpdateInterval * 60
+        } else if (newItem.autoUpdate && !isValidProfileInterval(newItem.interval)) {
+          newItem.interval = settings.profile_update_hours * 60
+        }
         if (downloaded.subscriptionUserinfo) {
           newItem.extra = parseSubinfo(downloaded.subscriptionUserinfo)
         }
@@ -498,7 +509,9 @@ async function prepareProfile(
       }
       if (newItem.verify) {
         try {
-          parseYaml<MihomoConfig>(data)
+          const config = parseYaml<MihomoConfig>(data, true)
+          if (!Object.keys(config).length)
+            throw new Error(tr('Subscription must contain a YAML mapping'))
         } catch (error) {
           throw new Error(
             tr('Invalid subscription format: cannot parse a valid configuration\n') +

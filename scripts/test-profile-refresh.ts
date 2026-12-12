@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
 import ts from 'typescript'
 import { createKokoroRuleSaver } from '../src/main/kokoro/rule-save'
-import { parseProfileUpdateInterval } from '../src/shared/profile-update'
+import { parseYaml } from '../src/main/utils/yaml'
+import { isValidProfileInterval, parseProfileUpdateInterval } from '../src/shared/profile-update'
 
 function loadFunctions(
   path: string,
@@ -121,13 +122,15 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function refreshHarness(active = false, hotReloadSubscriptions = false) {
+function refreshHarness(active = false, hotReloadSubscriptions = false, kokoro = true) {
   const initial = {
     id: 'subscription',
     name: 'Original',
     type: 'remote',
     autoUpdate: false,
-    kokoro: { settings: { profile_auto_update: false } }
+    ...(kokoro
+      ? { kokoro: { settings: { profile_auto_update: false, profile_update_hours: 3 } } }
+      : { url: 'https://old.example.test' })
   } as ProfileItem
   let config: ProfileConfig = {
     ...(active && { current: initial.id }),
@@ -142,6 +145,7 @@ function refreshHarness(active = false, hotReloadSubscriptions = false) {
     [
       'withProfileMutation',
       'refreshKokoroProfile',
+      'refreshRemoteProfile',
       'addProfileItem',
       'commitPreparedProfile',
       'applyActiveProfile',
@@ -184,6 +188,7 @@ function refreshHarness(active = false, hotReloadSubscriptions = false) {
         config = structuredClone(next)
       },
       isDeepStrictEqual,
+      isValidProfileInterval,
       prepareProfile: async (item: ProfileItem) => {
         calls.push('download')
         const downloaded = await download.promise
@@ -331,6 +336,69 @@ test('manual and scheduled Kokoro refreshes use the guarded path and cannot recr
   assert.equal(h.state().config.items.length, 0)
   assert.equal(h.state().content, undefined)
   assert.deepEqual(h.calls, ['download', 'unschedule'])
+})
+
+test('a queued remote refresh skips deleted profiles and downloads with the latest settings', async () => {
+  const deleted = refreshHarness(false, false, false)
+  await deleted.removeProfileItem(deleted.initial.id)
+  await deleted.addProfileItem(deleted.initial)
+  assert.deepEqual(deleted.calls, ['unschedule'])
+  assert.deepEqual(deleted.state(), { config: { items: [] }, content: undefined })
+
+  const edited = refreshHarness(false, false, false)
+  const url = 'https://edited.example.test'
+  await edited.updateProfileItem({ ...edited.initial, url })
+  edited.download.resolve({ content: 'new' })
+  await edited.addProfileItem(edited.initial)
+  assert.equal(edited.state().config.items[0].url, url)
+  assert.equal(edited.state().content, 'new')
+})
+
+test('verified remote profiles reject non-config responses before replacing the subscription', async () => {
+  let data = ''
+  const { prepareProfile } = loadFunctions('src/main/config/profile.ts', ['prepareProfile'], {
+    getControledMihomoConfig: async () => ({}),
+    getUserAgent: async () => 'test',
+    https: { Agent: class {} },
+    axios: { get: async () => ({ data, headers: {} }) },
+    decryptProfileContent: async (content: string) => content,
+    parseYaml,
+    tr: (message: string) => message
+  })
+  const item = { type: 'remote', url: 'https://example.test', verify: true }
+  for (data of ['', '  ', '# comment', 'Subscription expired', '[]', '{}', 'rules: [']) {
+    await assert.rejects(prepareProfile(item), /Invalid subscription format/, data)
+  }
+  for (data of ['rules: []', 'proxy-providers: {}', 'proxies: []', '{"mode":"direct"}']) {
+    const result = (await prepareProfile(item)) as { content: string }
+    assert.equal(result.content, data)
+  }
+})
+
+test('Kokoro refresh respects local scheduling edits and falls back when the interval header is missing', async () => {
+  let profileUpdateInterval: number | undefined = 2
+  const { prepareProfile } = loadFunctions('src/main/config/profile.ts', ['prepareProfile'], {
+    downloadKokoroProfile: async () => ({ content: 'rules: []', profileUpdateInterval }),
+    parseYaml,
+    validateMihomoProfileContent: async () => {},
+    isValidProfileInterval
+  })
+  const refresh = async (item: ProfileItem) =>
+    ((await prepareProfile(item)) as { item: ProfileItem }).item
+  const h = refreshHarness()
+  const enabled = { ...h.initial, autoUpdate: true, interval: 180 }
+  assert.equal((await refresh(enabled)).interval, 120)
+  await h.updateProfileItem({ ...enabled, interval: 45 })
+  const edited = await refresh(h.state().config.items[0])
+  assert.equal(edited.autoUpdate, true)
+  assert.equal(edited.interval, 45)
+  const settings = { ...enabled.kokoro!.settings, profile_auto_update: true }
+  const disabled = await refresh({ ...enabled, autoUpdate: false, kokoro: { settings } })
+  assert.equal(disabled.autoUpdate, false)
+
+  profileUpdateInterval = undefined
+  assert.equal((await refresh(enabled)).interval, 180)
+  assert.equal((await refresh({ ...enabled, interval: 0 })).interval, 180)
 })
 
 test('preparing a Kokoro subscription validates the download before committing any content', async () => {
