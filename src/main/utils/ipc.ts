@@ -88,7 +88,8 @@ import {
   startNetworkDetection,
   stopCore
 } from '../core/manager'
-import { stopNetworkDetection } from '../core/network'
+import { recoverDNS, setPublicDNS, stopNetworkDetection } from '../core/network'
+import { checkSSID } from '../sys/ssid'
 import {
   checkCorePermission,
   manualGrantCorePermition,
@@ -239,6 +240,18 @@ async function patchAppConfigWithServiceSync(patch: Partial<AppConfig>): Promise
     throw new Error('Use the Gist age private key setting to update this credential')
   }
   const nextConfig = await patchAppConfig(await validateSystemProxyServicePatch(patch))
+
+  if ('pauseSSID' in patch) await checkSSID()
+  if (process.platform === 'darwin' && 'autoSetDNSMode' in patch) {
+    if (nextConfig.autoSetDNSMode !== 'service') {
+      await recoverDNS()
+    } else if (
+      (await getControledMihomoConfig()).tun?.enable &&
+      (await mihomoConfig()).tun?.enable
+    ) {
+      await setPublicDNS()
+    }
+  }
 
   if (
     process.platform === 'darwin' &&

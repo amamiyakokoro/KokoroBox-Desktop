@@ -64,13 +64,14 @@ test('Windows TUN checks elevation and follows the running core state after a re
 
   let admin = false
   let runtimeTun = false
+  const platform = { platform: 'win32' }
   let restartFailure: Error | undefined
   const config = { tun: { enable: false }, dns: { enable: false } }
   const events: string[] = []
   const dependencies = {
-    process: { platform: 'win32' },
+    process: platform,
     isRunningAsAdmin: () => admin,
-    getAppConfig: async () => ({ corePermissionMode: 'elevated' }),
+    getAppConfig: async () => ({ corePermissionMode: 'elevated', autoSetDNSMode: 'service' }),
     getControledMihomoConfig: async () => structuredClone(config),
     patchControledMihomoConfig: async (patch: Partial<typeof config>) => {
       assert.ok(patch.tun)
@@ -89,6 +90,9 @@ test('Windows TUN checks elevation and follows the running core state after a re
     },
     recoverDNS: async () => {
       events.push('recover DNS')
+    },
+    setPublicDNS: async () => {
+      events.push('acquire DNS')
     },
     publishTunConfig: () => events.push(`publish:${config.tun.enable}`),
     showNotification: ({ body }: { body: string }) => events.push(body),
@@ -144,4 +148,22 @@ test('Windows TUN checks elevation and follows the running core state after a re
     'persist:false',
     'publish:false'
   ])
+
+  platform.platform = 'darwin'
+  events.length = 0
+  runtimeTun = false
+  restartFailure = new Error('service failed')
+  await assert.rejects(controller.setTunEnabled(true), /service failed/)
+  assert.deepEqual(events.splice(0), [
+    'persist:true',
+    'recover DNS',
+    'persist:false',
+    'publish:false'
+  ])
+  assert.equal(config.tun.enable, false)
+
+  restartFailure = undefined
+  runtimeTun = true
+  assert.equal(await controller.setTunEnabled(true), true)
+  assert.deepEqual(events, ['persist:true', 'acquire DNS', 'publish:true'])
 })

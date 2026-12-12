@@ -87,3 +87,80 @@ test('after the final unsubscribe, direct reads fetch fresh context instead of s
   f.waits[0](null)
   await tick()
 })
+
+function networkSettingsFixture() {
+  const calls: string[] = []
+  let config: Partial<AppConfig> = {}
+  let tun = false
+  const settings = {
+    getAppConfig: async () => config,
+    patchAppConfig: async (patch: Partial<AppConfig>) => (config = { ...config, ...patch }),
+    getControledMihomoConfig: async () => ({ tun: { enable: tun } }),
+    patchControledMihomoConfig: async ({ mode }: { mode: string }) => calls.push('save ' + mode)
+  }
+  const api = {
+    mihomoConfig: settings.getControledMihomoConfig,
+    patchMihomoConfig: async ({ mode }: { mode: string }) => calls.push('apply ' + mode)
+  }
+  const ssid = {} as { checkSSID: (ssid?: string) => Promise<void> }
+  const mocks: Record<string, unknown> = {
+    '../config': settings,
+    '../core/mihomoApi': api,
+    '..': {},
+    electron: { ipcMain: { emit: () => {} } },
+    './network-context': { readNetworkContext: async () => ({ ssid: 'Home' }) },
+    '../utils/log': { appendAppLog: async () => {} }
+  }
+  const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  const code = ts.transpileModule(readFileSync('src/main/sys/ssid.ts', 'utf8'), {
+    compilerOptions
+  }).outputText
+  new Function('require', 'exports', code)((id: string) => mocks[id], ssid)
+
+  const path = 'src/main/utils/ipc.ts'
+  const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.ES2022)
+  const fn = source.statements.find(
+    (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'patchAppConfigWithServiceSync'
+  )
+  assert.ok(fn)
+  const dependencies = {
+    ...settings,
+    ...api,
+    ...ssid,
+    app: { isPackaged: false },
+    process: { platform: 'darwin' },
+    validateSystemProxyServicePatch: async (patch: Partial<AppConfig>) => patch,
+    setPublicDNS: async () => calls.push('acquire DNS'),
+    recoverDNS: async () => calls.push('release DNS')
+  }
+  const patch = new Function(
+    ...Object.keys(dependencies),
+    ts.transpileModule(fn.getText(source), { compilerOptions }).outputText +
+      '\nreturn patchAppConfigWithServiceSync'
+  )(...Object.values(dependencies)) as (patch: Partial<AppConfig>) => Promise<void>
+  return { calls, patch, checkSSID: ssid.checkSSID, enableTun: () => (tun = true) }
+}
+
+test('editing or clearing the Wi-Fi list reapplies the current SSID and restores rule mode', async () => {
+  const { calls, patch, checkSSID } = networkSettingsFixture()
+  await patch({ pauseSSID: [] })
+  assert.deepEqual(calls, [])
+  await patch({ pauseSSID: ['Home'] })
+  await patch({ pauseSSID: ['Home', 'Other'] })
+  await patch({ pauseSSID: ['Other'] })
+  assert.deepEqual(calls.splice(0), ['save direct', 'apply direct', 'save rule', 'apply rule'])
+  await patch({ pauseSSID: ['Home'] })
+  await patch({ pauseSSID: [] })
+  await checkSSID('Away')
+  assert.deepEqual(calls, ['save direct', 'apply direct', 'save rule', 'apply rule'])
+})
+
+test('macOS DNS settings release the lease immediately and only acquire it for active TUN', async () => {
+  const { patch, calls, enableTun } = networkSettingsFixture()
+  await patch({ autoSetDNSMode: 'service' })
+  assert.deepEqual(calls, [])
+  enableTun()
+  await patch({ autoSetDNSMode: 'service' })
+  await patch({ autoSetDNSMode: 'none' })
+  assert.deepEqual(calls, ['acquire DNS', 'release DNS'])
+})

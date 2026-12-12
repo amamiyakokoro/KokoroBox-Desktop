@@ -349,7 +349,7 @@ const BehaviorSettings: React.FC<Props> = ({
             )}
           >
             <PendingFieldAction
-              isVisible={pauseSSIDInput.join('') !== pauseSSIDArray.join('')}
+              isVisible={JSON.stringify(pauseSSIDInput) !== JSON.stringify(pauseSSIDArray)}
               onPress={() => patchAppConfig({ pauseSSID: pauseSSIDInput })}
             />
           </SettingItem>

@@ -3,6 +3,7 @@ import { patchMihomoConfig } from '../core/mihomoApi'
 import { mainWindow } from '..'
 import { ipcMain } from 'electron'
 import { observeNetworkContext, readNetworkContext } from './network-context'
+import { appendAppLog } from '../utils/log'
 
 export async function getCurrentSSID(): Promise<string | undefined> {
   try {
@@ -13,27 +14,33 @@ export async function getCurrentSSID(): Promise<string | undefined> {
 }
 
 let lastSSID: string | undefined
-export async function checkSSID(currentSSID?: string): Promise<void> {
-  try {
+let directBySSID = false
+let pendingRuntimeUpdate = false
+let updates = Promise.resolve()
+
+export function checkSSID(currentSSID?: string): Promise<void> {
+  // Configuration changes and network notifications can race while the profile is written.
+  const task = updates.then(async () => {
     const { pauseSSID = [] } = await getAppConfig()
-    if (pauseSSID.length === 0) return
+    if (!pauseSSID.length && !directBySSID && !pendingRuntimeUpdate) return
     currentSSID ??= await getCurrentSSID()
-    if (currentSSID === lastSSID) return
+    const direct = Boolean(currentSSID && pauseSSID.includes(currentSSID))
+    if (!pendingRuntimeUpdate && currentSSID === lastSSID && direct === directBySSID) return
+
+    const mode = direct ? 'direct' : 'rule'
+    await patchControledMihomoConfig({ mode })
+    directBySSID = direct
     lastSSID = currentSSID
-    if (currentSSID && pauseSSID.includes(currentSSID)) {
-      await patchControledMihomoConfig({ mode: 'direct' })
-      await patchMihomoConfig({ mode: 'direct' })
-      mainWindow?.webContents.send('controledMihomoConfigUpdated')
-      ipcMain.emit('updateTrayMenu')
-    } else {
-      await patchControledMihomoConfig({ mode: 'rule' })
-      await patchMihomoConfig({ mode: 'rule' })
-      mainWindow?.webContents.send('controledMihomoConfigUpdated')
-      ipcMain.emit('updateTrayMenu')
-    }
-  } catch {
-    // ignore
-  }
+    pendingRuntimeUpdate = true
+    await patchMihomoConfig({ mode })
+    pendingRuntimeUpdate = false
+    mainWindow?.webContents.send('controledMihomoConfigUpdated')
+    ipcMain.emit('updateTrayMenu')
+  })
+  updates = task.catch((error) => {
+    void appendAppLog(`[Network]: failed to apply Wi-Fi mode, ${error}\n`).catch(() => {})
+  })
+  return task
 }
 
 export async function startSSIDCheck(): Promise<void> {

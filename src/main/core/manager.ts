@@ -256,7 +256,15 @@ function publishTunConfig(): void {
 
 async function reconcileTunStartup(startupOutput: string): Promise<void> {
   // A running Mihomo controller can report a failed TUN listener as disabled.
-  if ((await mihomoConfig()).tun?.enable === true) return
+  if ((await mihomoConfig()).tun?.enable === true) {
+    // A failed Service start must never leave a renewing system DNS lease behind.
+    if (process.platform === 'darwin' && (await getAppConfig()).autoSetDNSMode === 'service') {
+      await setPublicDNS().catch((error) => {
+        void appendAppLog(`[Manager]: set dns failed, ${error}\n`).catch(() => {})
+      })
+    }
+    return
+  }
   if (!(await getControledMihomoConfig()).tun?.enable) return
 
   await patchControledMihomoConfig({ tun: { enable: false } })
@@ -465,7 +473,6 @@ export async function startCore(
     corePermissionMode: configuredCorePermissionMode = 'elevated',
     serviceRunMode = 'auto',
     coreStartupMode = 'post-up',
-    autoSetDNSMode = 'none',
     diffWorkDir = false,
     mihomoCpuPriority = 'PRIORITY_NORMAL',
     saveLogs = true,
@@ -540,13 +547,6 @@ export async function startCore(
     await stopCore()
   }
   setMihomoLogSource('out')
-  if (tun?.enable && autoSetDNSMode !== 'none') {
-    try {
-      await setPublicDNS()
-    } catch (error) {
-      await appendAppLog(`[Manager]: set dns failed, ${error}\n`)
-    }
-  }
   const env = createCoreEnvironment({
     disableLoopbackDetector,
     disableEmbedCA,
@@ -1039,6 +1039,11 @@ export function setTunEnabled(enable: boolean): Promise<boolean> {
         .then((config) => config.tun?.enable)
         .catch(() => undefined)
       if (runtimeTun !== enable) {
+        if (enable && process.platform === 'darwin') {
+          await recoverDNS().catch((failure) => {
+            void appendAppLog(`[Manager]: recover dns failed, ${failure}\n`).catch(() => {})
+          })
+        }
         await patchControledMihomoConfig({
           tun: { enable: previousEnabled },
           ...(enable ? { dns: { enable: previous.dns?.enable } } : {})
