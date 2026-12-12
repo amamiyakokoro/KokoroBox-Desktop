@@ -131,8 +131,13 @@ async function updateProfileItemUnlocked(item: ProfileItem, edited = false): Pro
   }
 
   const oldItem = config.items[index]
-  if (edited && item.kokoro && item.interval !== oldItem.interval) {
-    item.kokoro.customInterval = isValidProfileInterval(item.interval)
+  if (edited && item.kokoro) {
+    if (item.autoUpdate && !isValidProfileInterval(item.interval)) {
+      item.interval = item.kokoro.settings.profile_update_hours * 60
+      item.kokoro.customInterval = false
+    } else if (item.interval !== oldItem.interval) {
+      item.kokoro.customInterval = isValidProfileInterval(item.interval)
+    }
   }
   const shouldRewriteProfile =
     oldItem.ageRecipient !== item.ageRecipient || oldItem.ageIdentity !== item.ageIdentity

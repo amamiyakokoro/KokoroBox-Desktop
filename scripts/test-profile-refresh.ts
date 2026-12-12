@@ -375,6 +375,15 @@ test('verified remote profiles reject non-config responses before replacing the 
   }
 })
 
+test('re-enabling Kokoro updates after an import with no interval schedules the configured default', async () => {
+  const h = refreshHarness()
+  await h.updateProfileItem({ ...h.initial, autoUpdate: true, interval: 0 })
+  const saved = h.state().config.items[0]
+  assert.equal(saved.interval, 180)
+  assert.equal(saved.kokoro?.customInterval, false)
+  assert.deepEqual(h.calls, ['schedule'])
+})
+
 test('Kokoro refresh respects local scheduling edits and falls back when the interval header is missing', async () => {
   let profileUpdateInterval: number | undefined = 2
   const { prepareProfile } = loadFunctions('src/main/config/profile.ts', ['prepareProfile'], {
