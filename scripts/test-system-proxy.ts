@@ -94,9 +94,16 @@ test('the Windows switch without Service applies manual and PAC proxy settings a
     '../utils/notification': {},
     './terminal-proxy': { disableTerminalProxy: async () => {} },
     './network-context': {},
-    './sysproxy-network': {}
+    './sysproxy-network': {},
+    './sysproxy-operation': {
+      getSysProxyOperationState: () => ({ phase: 'waiting-network' }),
+      changeSysProxy: async (enable: boolean, onlyActiveDevice: boolean) =>
+        events.push(`reconnect ${enable} ${onlyActiveDevice}`)
+    }
   })
 
+  await app.restoreSysProxyForNetwork(true)
+  assert.deepEqual(events.splice(0), ['reconnect true true'])
   assert.equal(await app.triggerSysProxy(true, false), 'applied')
   assert.deepEqual(system, { mode: 'manual', host: '127.0.0.1', port: 7890, bypass: [] })
   assert.equal(await windowsProxy.readWindowsNativeProxyEnabled(), true)

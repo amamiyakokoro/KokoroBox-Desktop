@@ -212,7 +212,10 @@ test('offline detection samples the latest network at the configured interval an
         return () => {}
       }
     },
-    '../sys/sysproxy': { triggerSysProxy: async (on: boolean) => calls.push('proxy ' + on) },
+    '../sys/sysproxy': {
+      triggerSysProxy: async (on: boolean) => calls.push('proxy ' + on),
+      restoreSysProxyForNetwork: async () => calls.push('proxy true')
+    },
     '../service/api': {},
     './dns-lease-controller': { createDnsLeaseController: () => ({}) },
     '../utils/log': { appendAppLog: (message: string) => assert.fail(message) }
@@ -233,10 +236,13 @@ test('offline detection samples the latest network at the configured interval an
       handle.cancelled = true
     }
   )
+  let alreadyRunning = false
+  let disableDuringStartup = false
   const controller = {
-    shouldStartCore: (down: boolean) => down,
+    shouldStartCore: (down: boolean) => down && !alreadyRunning,
     startCore: async () => {
       calls.push('start')
+      if (disableDuringStartup) settings.sysProxy = { enable: false }
     },
     stopCore: async () => {
       calls.push('stop')
@@ -272,7 +278,19 @@ test('offline detection samples the latest network at the configured interval an
   assert.deepEqual(calls, [])
   publish({ online: false, defaultInterface: 'Lab VM' })
   await timer.run()
-  assert.deepEqual(calls, ['proxy false', 'stop'])
+  assert.deepEqual(calls.splice(0), ['proxy false', 'stop'])
+  alreadyRunning = true
+  publish({ online: true, defaultInterface: 'en0' })
+  await timer.run()
+  assert.deepEqual(calls.splice(0), ['proxy true'])
+  assert.equal(network.isCorePausedForNetwork(), false)
+  publish({ online: false, defaultInterface: 'en0' })
+  await timer.run()
+  alreadyRunning = false
+  disableDuringStartup = true
+  publish({ online: true, defaultInterface: 'en0' })
+  await timer.run()
+  assert.deepEqual(calls, ['proxy false', 'stop', 'start'])
   network.stopNetworkDetection()
   assert.equal(timer.cancelled, true)
 })

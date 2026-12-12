@@ -82,6 +82,18 @@ async function timed<T>(
   }
 }
 
+export async function restoreSysProxyForNetwork(onlyActiveDevice: boolean): Promise<void> {
+  const request = triggerSysProxyRequest
+  const operation = await import('./sysproxy-operation')
+  if (request !== triggerSysProxyRequest) return
+  const { phase } = operation.getSysProxyOperationState()
+  if (phase === 'waiting-network') {
+    await operation.changeSysProxy(true, onlyActiveDevice)
+  } else if (phase !== 'disabling' && phase !== 'enabling') {
+    await triggerSysProxy(true, onlyActiveDevice)
+  }
+}
+
 export function startSysproxyNetworkRecovery(): void {
   if (stopSysproxyNetworkObserver) return
   let previous: ObservableNetworkContext | undefined
@@ -126,12 +138,7 @@ export function startSysproxyNetworkRecovery(): void {
         if (generation !== sysproxyNetworkGeneration || proxyRequest !== triggerSysProxyRequest) {
           return
         }
-        const operation = await import('./sysproxy-operation')
-        if (operation.getSysProxyOperationState().phase === 'waiting-network') {
-          await operation.changeSysProxy(true, onlyActiveDevice)
-        } else {
-          await triggerSysProxy(true, onlyActiveDevice)
-        }
+        await restoreSysProxyForNetwork(onlyActiveDevice)
       })().catch((error) => {
         appendAppLog(`[Sysproxy]: network change recovery failed, ${error}\n`).catch(() => {})
       })

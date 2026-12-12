@@ -7,7 +7,7 @@ import {
   setSysDns
 } from '../service/api'
 import { createDnsLeaseController } from './dns-lease-controller'
-import { triggerSysProxy } from '../sys/sysproxy'
+import { restoreSysProxyForNetwork, triggerSysProxy } from '../sys/sysproxy'
 import { appendAppLog } from '../utils/log'
 import { getInterfaces } from '../sys/interface'
 import {
@@ -144,11 +144,14 @@ export async function startNetworkDetectionController(
       const { tun } = await getControledMihomoConfig()
       if (!context || generation !== networkDetectionGeneration) return
       if (hasActiveNetwork(context, networkDetectionBypass, tun?.device)) {
-        if (controller.shouldStartCore(networkDownHandled)) {
-          await controller.startCore()
-          if (generation !== networkDetectionGeneration) return
-          networkDownHandled = false
-          if (sysProxy.enable) await triggerSysProxy(true, onlyActiveDevice)
+        if (!networkDownHandled) return
+        // A manual restart while offline can already have brought the core back.
+        if (controller.shouldStartCore(networkDownHandled)) await controller.startCore()
+        if (generation !== networkDetectionGeneration) return
+        networkDownHandled = false
+        const latest = await getAppConfig()
+        if (generation === networkDetectionGeneration && latest.sysProxy?.enable) {
+          await restoreSysProxyForNetwork(latest.onlyActiveDevice ?? false)
         }
       } else if (!networkDownHandled) {
         if (sysProxy.enable) await triggerSysProxy(false, onlyActiveDevice, true)
