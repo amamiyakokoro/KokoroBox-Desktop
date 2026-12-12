@@ -50,21 +50,12 @@ export async function patchControledMihomoConfig(
       controlSniff = true,
       hotReloadSubscriptions = false
     } = await getAppConfig()
-    if (!controlDns) {
-      delete currentConfig.dns
-      delete currentConfig.hosts
-    } else if (!currentConfig.dns) {
-      // Restore defaults only when DNS settings are absent. An omitted IPv6
-      // option does not mean existing custom DNS settings should be reset.
+    // buildRuntimeProfile omits disabled overrides. Keep the saved settings for re-enabling.
+    if (controlDns && !currentConfig.dns) {
       currentConfig.dns = structuredClone(defaultControledMihomoConfig.dns)
     }
-    if (!controlSniff) {
-      delete currentConfig.sniffer
-    } else {
-      // 从不接管状态恢复
-      if (!currentConfig.sniffer) {
-        currentConfig.sniffer = structuredClone(defaultControledMihomoConfig.sniffer)
-      }
+    if (controlSniff && !currentConfig.sniffer) {
+      currentConfig.sniffer = structuredClone(defaultControledMihomoConfig.sniffer)
     }
     if (patch.dns?.['nameserver-policy']) {
       currentConfig.dns = currentConfig.dns || {}

@@ -123,6 +123,46 @@ test('successful save precedes exactly one core restart and success notification
   assert.deepEqual(calls, ['save', 'restart', 'publish'])
 })
 
+test('outbound mode switches only apply to the core and close connections after a successful save', async () => {
+  for (const failure of ['save', 'apply', undefined]) {
+    const calls: string[] = []
+    const configHook = 'src/renderer/src/hooks/use-controled-mihomo-config.tsx'
+    const config = {
+      patch: async ({ mode }: { mode: string }) => {
+        calls.push(`save:${mode}`)
+        if (failure === 'save') throw new Error('disk full')
+      },
+      mutateControledMihomoConfig: async () => {},
+      notify: (error: Error) => calls.push(error.message)
+    }
+    const change = action(
+      'src/renderer/src/components/sider/outbound-mode-switcher.tsx',
+      'onChangeMode',
+      {
+        patchControledMihomoConfig: action(configHook, 'patchControledMihomoConfig', { ...config }),
+        patchControledMihomoConfigOrThrow: action(configHook, 'patchControledMihomoConfigOrThrow', {
+          ...config
+        }),
+        patchMihomoConfig: async ({ mode }: { mode: string }) => {
+          calls.push(`apply:${mode}`)
+          if (failure === 'apply') throw new Error('core unavailable')
+        },
+        autoCloseConnection: true,
+        mihomoCloseConnections: async () => calls.push('close'),
+        mutateGroups: () => calls.push('refresh'),
+        window: { electron: { ipcRenderer: { send: (event: string) => calls.push(event) } } },
+        notify: config.notify
+      }
+    )
+    await change('direct')
+    if (failure === 'save') assert.deepEqual(calls, ['save:direct', 'disk full'])
+    else if (failure === 'apply')
+      assert.deepEqual(calls, ['save:direct', 'apply:direct', 'core unavailable'])
+    else
+      assert.deepEqual(calls, ['save:direct', 'apply:direct', 'close', 'refresh', 'updateTrayMenu'])
+  }
+})
+
 test('DNS toggle stops before applying controlled config when persistence fails', async () => {
   const calls: string[] = []
   const change = action('src/renderer/src/components/sider/dns-card.tsx', 'onChange', {

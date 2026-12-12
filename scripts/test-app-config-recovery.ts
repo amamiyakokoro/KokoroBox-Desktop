@@ -246,6 +246,7 @@ function loadTransactionalControlledConfigModule(
   let persistedConfig = structuredClone(initialConfig)
   let writeError: Error | undefined
   const generatedConfigs: Partial<MihomoConfig>[] = []
+  const overrides = { controlDns: true, controlSniff: true }
   const source = ts.transpileModule(readFileSync('src/main/config/controledMihomo.ts', 'utf8'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -274,7 +275,7 @@ function loadTransactionalControlledConfigModule(
       }
     },
     './app': {
-      getAppConfig: async () => ({ controlDns: true, controlSniff: true })
+      getAppConfig: async () => overrides
     },
     '../utils/template': { defaultControledMihomoConfig: defaultConfig },
     '../utils/merge': { deepMerge },
@@ -299,6 +300,7 @@ function loadTransactionalControlledConfigModule(
     api: module.exports,
     defaultConfig,
     generatedConfigs,
+    overrides,
     failWrites(error: Error) {
       writeError = error
     },
@@ -328,6 +330,28 @@ test('controlled Mihomo writes are serialized without mutating defaults or faile
   await loaded.api.patchControledMihomoConfig({ dns: { nameserver: ['saved.example'] } })
   assert.deepEqual((await loaded.api.getControledMihomoConfig()).dns?.nameserver, ['saved.example'])
   assert.deepEqual(loaded.persisted().dns?.nameserver, ['saved.example'])
+})
+
+test('temporarily using subscription DNS and sniffing preserves the saved overrides across reloads', async () => {
+  const saved = {
+    dns: { enable: true, nameserver: ['custom.example'], 'use-hosts': true },
+    hosts: { 'internal.example': '192.0.2.1' },
+    sniffer: { enable: true, 'skip-domain': ['+.internal.example'] }
+  }
+  const loaded = loadTransactionalControlledConfigModule(saved)
+  loaded.overrides.controlDns = false
+  loaded.overrides.controlSniff = false
+  await loaded.api.patchControledMihomoConfig({})
+  assert.deepEqual(loaded.persisted(), saved)
+
+  await loaded.api.patchControledMihomoConfig({ 'mixed-port': 18341 })
+  const expected = { ...saved, 'mixed-port': 18341 }
+  assert.deepEqual(await loaded.api.getControledMihomoConfig(true), expected)
+  loaded.overrides.controlDns = true
+  loaded.overrides.controlSniff = true
+  await loaded.api.patchControledMihomoConfig({})
+  assert.deepEqual(loaded.generatedConfigs.at(-1), expected)
+  assert.deepEqual(loaded.persisted(), expected)
 })
 
 test('unrelated controlled config patches preserve custom DNS without an IPv6 field across reloads', async () => {
