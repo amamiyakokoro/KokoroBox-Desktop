@@ -1,5 +1,6 @@
 import { assertManagedConfig } from '../../shared/managed-id'
 import AdmZip from 'adm-zip'
+import { randomUUID } from 'node:crypto'
 import {
   existsSync,
   lstatSync,
@@ -97,19 +98,37 @@ function validateEntries(zip: AdmZip): BackupEntry[] {
     }
     return { name, directory: entry.isDirectory, data }
   })
-  for (const name of requiredFiles) {
-    const file = result.find((entry) => entry.name === name && !entry.directory)
+  const files = new Map(
+    result.filter((entry) => !entry.directory).map((entry) => [entry.name, entry])
+  )
+  const requireFile = (name: string): BackupEntry => {
+    const file = files.get(name)
     if (!file) throw new Error(`Backup is missing ${name}`)
+    return file
+  }
+  for (const name of requiredFiles) {
+    const file = requireFile(name)
     const value = parseYaml<unknown>(file.data.toString('utf8'))
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       throw new Error(`Invalid backup configuration: ${name}`)
     }
-    if (name === 'profile.yaml' || name === 'override.yaml') {
-      assertManagedConfig(value, name === 'profile.yaml' ? 'profile' : 'override')
+    if (name === 'profile.yaml') {
+      assertManagedConfig(value, 'profile')
+      const { current, items } = value as ProfileConfig
+      // The built-in blank profile is seeded on startup and has no index entry.
+      if (current && current !== 'default' && !items.some((item) => item.id === current)) {
+        throw new Error('Backup references an unknown current profile')
+      }
+      for (const item of items) requireFile(`profiles/${item.id}.yaml`)
+    }
+    if (name === 'override.yaml') {
+      assertManagedConfig(value, 'override')
+      for (const item of (value as OverrideConfig).items)
+        requireFile(`override/${item.id}.${item.ext}`)
     }
     if (name === 'config.yaml') file.data = sanitizeConfig(file.data)
   }
-  const routing = result.find((entry) => entry.name === 'app-routing/config.json')
+  const routing = files.get('app-routing/config.json')
   if (routing) parseAppRoutingConfig(JSON.parse(routing.data.toString('utf8')))
   // A file cannot also be a parent directory of another entry.
   for (const entry of result.filter((entry) => !entry.directory)) {
@@ -242,12 +261,26 @@ export function stageBackupRestore(directory: string, buffer: Buffer): void {
   renameSync(`${pending}.tmp`, pending)
 }
 
-export function applyPendingBackupRestore(directory: string): boolean {
+export function applyPendingBackupRestore(
+  directory: string,
+  onFailure?: (error: unknown, archive: string) => void
+): boolean {
   const pending = path.join(directory, pendingFilename)
   if (!existsSync(pending)) return false
-  assertNoSymlinks(directory, pendingFilename)
-  if (lstatSync(pending).size > maxArchiveBytes) throw new Error('Backup exceeds the size limit')
-  restoreBackupArchive(directory, readFileSync(pending))
-  rmSync(pending)
+  // Claim this request once. A rejected archive remains available for recovery
+  // without making the next launch repeat the same failed restore.
+  const archive = path.join(directory, `backup-restore-${randomUUID()}.zip`)
+  try {
+    assertNoSymlinks(directory, pendingFilename)
+    renameSync(pending, archive)
+    if (lstatSync(archive).size > maxArchiveBytes) throw new Error('Backup exceeds the size limit')
+    restoreBackupArchive(directory, readFileSync(archive))
+  } catch (error) {
+    // A failed rollback requires manual recovery before writing any new settings.
+    if (error instanceof AggregateError) throw error
+    onFailure?.(error, existsSync(archive) ? archive : pending)
+    return false
+  }
+  rmSync(archive, { force: true })
   return true
 }

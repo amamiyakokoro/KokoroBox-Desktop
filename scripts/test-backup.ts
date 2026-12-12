@@ -97,6 +97,37 @@ test('old WebDAV ZIPs remain usable and leave absent optional data unchanged', (
   assert.equal(read(target, 'backgrounds/existing.png'), 'existing image')
 })
 
+test('backup validates the selected profile and each indexed file before replacing data', (t) => {
+  const source = fixture(t)
+  const target = fixture(t)
+  write(target, 'profiles/work.yaml', 'mode: rule')
+  write(target, 'override/rules.js', 'existing script')
+  const before = snapshot(target)
+  write(source, 'profile.yaml', 'current: work\nitems: [{id: work, type: local}]')
+  write(source, 'profiles/default.yaml', 'proxies: []')
+  assert.throws(() => archives.createBackupArchive(source), /missing profiles\/work\.yaml/)
+  write(source, 'profiles/work.yaml', 'opaque encrypted profile')
+  write(source, 'override.yaml', 'items: [{id: rules, ext: js}]')
+  write(source, 'override/rules.js', 'function main(config) { return config }')
+  const valid = archives.createBackupArchive(source)
+  for (const missing of ['profiles/work.yaml', 'override/rules.js']) {
+    const zip = new AdmZip(valid)
+    zip.deleteFile(missing)
+    zip.addFile(`${missing}/`, Buffer.alloc(0))
+    const incomplete = zip.toBuffer()
+    assert.throws(() => archives.validateBackupArchive(incomplete), /Backup is missing/)
+    assert.throws(() => archives.stageBackupRestore(target, incomplete), /Backup is missing/)
+    assert.throws(() => archives.restoreBackupArchive(target, incomplete), /Backup is missing/)
+    assert.deepEqual(snapshot(target), before)
+  }
+  write(source, 'profile.yaml', 'current: missing\nitems: []')
+  assert.throws(() => archives.createBackupArchive(source), /unknown current profile/)
+  write(source, 'profile.yaml', 'current: default\nitems: []')
+  archives.validateBackupArchive(archives.createBackupArchive(source))
+  archives.restoreBackupArchive(target, valid)
+  assert.equal(read(target, 'profiles/work.yaml'), 'opaque encrypted profile')
+})
+
 test('backup excludes runtime files and plaintext legacy app credentials on export and import', (t) => {
   const source = fixture(t)
   write(
@@ -142,6 +173,30 @@ test('pending restore waits for restart and wins over writes from the closing in
   assert.equal(archives.applyPendingBackupRestore(target), true)
   assert.equal(read(target, 'mihomo.yaml'), 'mixed-port: 9999\n')
   assert.equal(archives.applyPendingBackupRestore(target), false)
+})
+
+test('a corrupt pending restore is retained once and does not prevent startup or a later restore', (t) => {
+  const directory = fixture(t)
+  const before = snapshot(directory)
+  const valid = archives.createBackupArchive(directory)
+  const failures: string[] = []
+  for (const data of ['truncated zip', 'another failed restore']) {
+    archives.stageBackupRestore(directory, valid)
+    write(directory, '.pending-backup-restore.zip', data)
+    const restored = archives.applyPendingBackupRestore(directory, (error, file) => {
+      assert.ok(error instanceof Error)
+      assert.equal(readFileSync(file, 'utf8'), data)
+      failures.push(file)
+    })
+    assert.equal(restored, false)
+    assert.equal(archives.applyPendingBackupRestore(directory), false)
+    for (const [file, content] of Object.entries(before))
+      assert.equal(read(directory, file), content)
+  }
+  assert.equal(new Set(failures).size, 2)
+  archives.stageBackupRestore(directory, valid)
+  assert.equal(archives.applyPendingBackupRestore(directory), true)
+  assert.equal(readFileSync(failures[0], 'utf8'), 'truncated zip')
 })
 
 test('invalid configuration and non-backup ZIPs are rejected before touching any existing file', (t) => {

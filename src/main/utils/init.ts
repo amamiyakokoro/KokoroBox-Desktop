@@ -45,6 +45,8 @@ import { getServiceMeta, isServiceConnectionError } from '../service/api'
 import { appendAppLog } from './log'
 import { configUriSchemes } from '../../shared/product-identity'
 import { applyPendingBackupRestore } from '../resolve/backup-archive'
+import { tr } from '../../shared/i18n'
+import { showNotification } from './notification'
 
 async function initDirs(): Promise<void> {
   if (!existsSync(dataDir())) {
@@ -318,7 +320,19 @@ function startBackgroundInit(appConfig: AppConfig): void {
 export async function init(): Promise<AppConfig> {
   await initDirs()
   await recoverProfileKeyTransaction(dataDir())
-  if (applyPendingBackupRestore(dataDir())) await getAppConfig(true)
+  const restored = applyPendingBackupRestore(dataDir(), (error, archive) => {
+    runBackgroundInitTask(
+      'backup restore notification',
+      app.whenReady().then(() =>
+        showNotification({
+          title: tr('Restore backup'),
+          body: tr('Restore failed: {0}', [`${error}\n${archive}`]),
+          variant: 'danger'
+        })
+      )
+    )
+  })
+  if (restored) await getAppConfig(true)
   await Promise.all([initConfig(), initFiles()])
   await migration()
 
