@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {
+  cpSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -175,6 +176,71 @@ test('pending restore waits for restart and wins over writes from the closing in
   assert.equal(archives.applyPendingBackupRestore(target), false)
 })
 
+test('an interrupted installation is retried before startup even if replay fails once', (t) => {
+  const source = fixture(t)
+  write(source, 'profile.yaml', 'current: work\nitems: [{id: work, type: local}]')
+  write(source, 'profiles/work.yaml', 'mode: rule')
+  const target = fixture(t)
+  write(target, 'profiles/old.yaml', 'mode: direct')
+  const interrupted = path.join(fixture(t), 'interrupted')
+  const archive = archives.createBackupArchive(source)
+  archives.stageBackupRestore(target, archive)
+  // Capture exactly what a restart would see between replacing the index and its files.
+  const restored = archives.applyPendingBackupRestore(target, undefined, (from, to) => {
+    renameSync(from, to)
+    if (to === path.join(target, 'profile.yaml')) cpSync(target, interrupted, { recursive: true })
+  })
+  assert.equal(restored, true)
+  const pending = path.join(interrupted, '.pending-backup-restore.zip')
+  assert.deepEqual(readFileSync(pending), archive)
+  assert.equal(read(interrupted, 'profile.yaml'), read(source, 'profile.yaml'))
+  assert.equal(read(interrupted, 'profiles/old.yaml'), 'mode: direct')
+  assert.throws(
+    () =>
+      archives.applyPendingBackupRestore(interrupted, undefined, () => {
+        throw new Error('retry failed')
+      }),
+    /retry failed/
+  )
+  assert.deepEqual(readFileSync(pending), archive)
+  assert.equal(archives.applyPendingBackupRestore(interrupted), true)
+  assert.equal(read(interrupted, 'profiles/work.yaml'), 'mode: rule')
+  assert.equal(existsSync(path.join(interrupted, 'profiles/old.yaml')), false)
+  assert.equal(archives.applyPendingBackupRestore(interrupted), false)
+})
+
+test('failed rollback retains both the pending ZIP and previous files for recovery', (t) => {
+  const source = fixture(t)
+  write(source, 'mihomo.yaml', 'mixed-port: 9999')
+  const target = fixture(t)
+  const archive = archives.createBackupArchive(source)
+  archives.stageBackupRestore(target, archive)
+  const file = path.join(target, 'mihomo.yaml')
+  let previous = ''
+  let notified = false
+  assert.throws(
+    () =>
+      archives.applyPendingBackupRestore(
+        target,
+        () => {
+          notified = true
+        },
+        (from, to) => {
+          if (from === file) previous = to.toString()
+          if (to === file) throw new Error('install and rollback blocked')
+          renameSync(from, to)
+        }
+      ),
+    AggregateError
+  )
+  assert.equal(notified, false)
+  assert.equal(readFileSync(previous, 'utf8'), 'mixed-port: 7890\n')
+  assert.deepEqual(readFileSync(path.join(target, '.pending-backup-restore.zip')), archive)
+  assert.equal(archives.applyPendingBackupRestore(target), true)
+  assert.equal(read(target, 'mihomo.yaml'), 'mixed-port: 9999')
+  assert.equal(archives.applyPendingBackupRestore(target), false)
+})
+
 test('a corrupt pending restore is retained once and does not prevent startup or a later restore', (t) => {
   const directory = fixture(t)
   const before = snapshot(directory)
@@ -278,6 +344,33 @@ test('write failure rolls back every replaced file and directory', (t) => {
     /simulated disk failure/
   )
   assert.equal(failed, true)
+  assert.deepEqual(snapshot(target), before)
+})
+
+test('a full rollback quarantines the pending archive and reports the failure once', (t) => {
+  const source = fixture(t)
+  write(source, 'mihomo.yaml', 'mixed-port: 9999')
+  const archive = archives.createBackupArchive(source)
+  const target = fixture(t)
+  const before = snapshot(target)
+  archives.stageBackupRestore(target, archive)
+  let quarantined = ''
+  const restored = archives.applyPendingBackupRestore(
+    target,
+    (error, file) => {
+      assert.match(String(error), /install failed/)
+      quarantined = file
+    },
+    (from, to) => {
+      if (from.toString().endsWith(path.join('new', 'profile.yaml')))
+        throw new Error('install failed')
+      renameSync(from, to)
+    }
+  )
+  assert.equal(restored, false)
+  assert.deepEqual(readFileSync(quarantined), archive)
+  assert.equal(archives.applyPendingBackupRestore(target), false)
+  rmSync(quarantined)
   assert.deepEqual(snapshot(target), before)
 })
 

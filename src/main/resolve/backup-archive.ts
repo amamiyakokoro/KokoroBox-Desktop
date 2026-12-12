@@ -263,24 +263,35 @@ export function stageBackupRestore(directory: string, buffer: Buffer): void {
 
 export function applyPendingBackupRestore(
   directory: string,
-  onFailure?: (error: unknown, archive: string) => void
+  onFailure?: (error: unknown, archive: string) => void,
+  move: typeof renameSync = renameSync
 ): boolean {
   const pending = path.join(directory, pendingFilename)
-  if (!existsSync(pending)) return false
-  // Claim this request once. A rejected archive remains available for recovery
-  // without making the next launch repeat the same failed restore.
-  const archive = path.join(directory, `backup-restore-${randomUUID()}.zip`)
+  const marker = `${pending}.installing`
+  const interrupted = existsSync(marker)
+  if (!interrupted && !existsSync(pending)) return false
+  let installing = interrupted
   try {
     assertNoSymlinks(directory, pendingFilename)
-    renameSync(pending, archive)
-    if (lstatSync(archive).size > maxArchiveBytes) throw new Error('Backup exceeds the size limit')
-    restoreBackupArchive(directory, readFileSync(archive))
+    if (lstatSync(pending).size > maxArchiveBytes) throw new Error('Backup exceeds the size limit')
+    restoreBackupArchive(directory, readFileSync(pending), (from, to) => {
+      // Keep the ZIP available for replay if the process exits between replacements.
+      if (!installing) {
+        writeFileSync(marker, '', { flag: 'wx', mode: 0o600 })
+        installing = true
+      }
+      move(from, to)
+    })
   } catch (error) {
-    // A failed rollback requires manual recovery before writing any new settings.
-    if (error instanceof AggregateError) throw error
-    onFailure?.(error, existsSync(archive) ? archive : pending)
+    // Rolling back a retry can only recover the interrupted, partially installed state.
+    if (interrupted || error instanceof AggregateError) throw error
+    if (installing) rmSync(marker, { force: true })
+    const archive = path.join(directory, `backup-restore-${randomUUID()}.zip`)
+    renameSync(pending, archive)
+    onFailure?.(error, archive)
     return false
   }
-  rmSync(archive, { force: true })
+  rmSync(marker, { force: true })
+  rmSync(pending, { force: true })
   return true
 }
