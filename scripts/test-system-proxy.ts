@@ -334,7 +334,11 @@ test('network recovery runs independently of offline core detection and stops on
   const startup = readFileSync('src/main/utils/init.ts', 'utf8')
   const lifecycle = readFileSync('src/main/resolve/appLifecycle.ts', 'utf8')
   const sysproxy = readFileSync('src/main/sys/sysproxy.ts', 'utf8')
-  assert.match(startup, /startSysproxyNetworkRecovery\(\)\s*\n\s*if \(networkDetection\)/)
+  assert.match(
+    startup,
+    /startSysproxyNetworkRecovery\(isCorePausedForNetwork\)\s*if \(networkDetection\)/
+  )
+  assert.match(sysproxy, /networkDetection && isCorePausedForNetwork\(\)/)
   assert.match(lifecycle, /stopSysproxyNetworkRecovery\(\)/)
   assert.match(sysproxy, /proxyRequest !== triggerSysProxyRequest/)
   assert.match(sysproxy, /!sysProxy\.enable/)

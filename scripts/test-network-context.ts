@@ -160,6 +160,12 @@ test('editing or clearing the Wi-Fi list reapplies the current SSID and restores
 })
 
 test('Wi-Fi mode survives relaunch and respects manual changes', async () => {
+  const alreadyDirect = networkSettingsFixture({}, 'direct')
+  await alreadyDirect.patch({ pauseSSID: ['Home'] })
+  await alreadyDirect.checkSSID('Away')
+  await alreadyDirect.patch({ pauseSSID: [] })
+  assert.deepEqual(alreadyDirect.calls, [])
+
   const initial = networkSettingsFixture()
   await initial.patch({ pauseSSID: ['Home'] })
   const config = await initial.settings.getAppConfig()

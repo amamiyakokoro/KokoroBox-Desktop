@@ -34,6 +34,10 @@ export function checkSSID(currentSSID?: string): Promise<void> {
     const savedMode = (await getControledMihomoConfig()).mode
     // Only undo Direct if Wi-Fi selected it and the user has not since changed modes.
     if (direct !== ssidDirectActive) {
+      if (direct && savedMode === 'direct') {
+        pendingRuntimeMode = undefined
+        return
+      }
       if (!direct && savedMode !== 'direct') {
         pendingRuntimeMode = undefined
         await patchAppConfig({ ssidDirectActive: false })

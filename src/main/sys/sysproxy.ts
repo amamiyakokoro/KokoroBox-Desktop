@@ -94,7 +94,7 @@ export async function restoreSysProxyForNetwork(onlyActiveDevice: boolean): Prom
   }
 }
 
-export function startSysproxyNetworkRecovery(): void {
+export function startSysproxyNetworkRecovery(isCorePausedForNetwork: () => boolean): void {
   if (stopSysproxyNetworkObserver) return
   let previous: ObservableNetworkContext | undefined
   stopSysproxyNetworkObserver = observeNetworkContext((current) => {
@@ -127,7 +127,7 @@ export function startSysproxyNetworkRecovery(): void {
           return
         }
         // The offline controller restores the proxy after restarting the core.
-        if (networkDetection && (await import('../core/network')).isCorePausedForNetwork()) return
+        if (networkDetection && isCorePausedForNetwork()) return
         if (process.platform === 'darwin') {
           try {
             if ((await getServiceMeta()).capabilities.sysproxyNetworkReconcile) return

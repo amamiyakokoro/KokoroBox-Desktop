@@ -40,6 +40,7 @@ import {
 import { app } from 'electron'
 import { startSSIDCheck } from '../sys/ssid'
 import { startNetworkDetection } from '../core/manager'
+import { isCorePausedForNetwork } from '../core/network'
 import { initKeyManager } from '../service/manager'
 import { getServiceMeta, isServiceConnectionError } from '../service/api'
 import { appendAppLog } from './log'
@@ -300,7 +301,7 @@ function startBackgroundInit(appConfig: AppConfig): void {
   const { sysProxy, onlyActiveDevice = false, networkDetection = false } = appConfig
 
   runBackgroundInitTask('ssid check', startSSIDCheck())
-  startSysproxyNetworkRecovery()
+  startSysproxyNetworkRecovery(isCorePausedForNetwork)
 
   if (networkDetection) {
     runBackgroundInitTask('network detection', startNetworkDetection())
