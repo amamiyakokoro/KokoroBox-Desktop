@@ -35,14 +35,18 @@ active rules, and the authoritative health state. A headless, pinned build of Pr
 as its controlled sidecar and uses WinDivert for packet interception. No ProxyBridge GUI,
 updater, external proxy selection, or profile import/export is included.
 
-Before the router starts, the privileged service creates or repairs the fixed Windows Firewall
-rule group `KokoroBox Application Routing`. The two inbound allow rules are scoped to the exact
-packaged `kokorobox-process-router.exe`: TCP local port 34010 for the TCP relay and UDP local port
-34011 for the UDP and proxied-DNS relay. They apply to every firewall profile and intentionally do
-not constrain the remote address because a packet reinjected by WinDivert retains the original
-remote peer as its source. The service verifies the complete rule shape before reporting the
-router healthy, repairs drift during reconciliation, and refuses to start the router if the rules
-cannot be created or verified.
+Before the router starts, the service verifies one inbound Windows Firewall rule in the
+`KokoroBox Application Routing` group. It allows TCP port 34010 for the packaged
+`kokorobox-process-router.exe` on all firewall profiles. Remote addresses are unrestricted
+because WinDivert preserves the original peer address when it reinjects a TCP packet.
+The service repairs this rule if it changes and requires successful verification before
+starting the router.
+
+Each proxied UDP datagram carries its destination through the queue. Separate SOCKS5
+associations keep replies tied to the original client, including when two applications
+query the same DNS server. WinDivert delivers the replies directly. No inbound UDP
+relay rule is needed. The service removes its obsolete UDP rule during upgrades and
+firewall repair.
 
 While application routing is enabled, KokoroBox injects a dedicated SOCKS listener at
 `127.0.0.1:7891` into its generated Mihomo runtime profile. It is removed when the feature is
@@ -90,12 +94,11 @@ or supervises Process Router directly. Older or unavailable services are rejecte
 requesting UAC during application startup.
 
 The service uses a short client lease. Authenticated status polling renews it while KokoroBox is
-running. A normal exit stops the router immediately; if the UI crashes, lease expiry stops the
-router, removes the firewall rule group, and releases WinDivert while retaining the canonical
-rules for the next application start. Disabling or cleaning up application routing also removes
-the rules. The service creates, verifies, repairs, and removes these rules as part of its Process
-Router lifecycle. The NSIS installer only installs or uninstalls the service and never mutates the
-application-routing firewall itself.
+running. A normal exit stops the router immediately. If the UI crashes, lease expiry stops
+the router, removes the managed firewall rule and releases WinDivert. The service retains
+the saved application rules for the next start. Disabling or cleaning up application routing
+also removes the firewall rule. The service owns these changes. The NSIS installer delegates
+service installation and removal to the service executable.
 
 The installer supports current-user and all-users scopes. Current-user app files live below `%LOCALAPPDATA%`, while the privileged service and verified router run from a protected directory below `%ProgramFiles%\KokoroBox Service`.
 
@@ -128,7 +131,7 @@ ProxyBridge fork treats a missing or incompatible proxy configuration as Block a
 defense-in-depth measure.
 
 An unexpected sidecar, WinDivert, or firewall-health failure is reported as an error. The router
-is not left running when its required firewall rules cannot be verified. There can still be a
+stops if the service cannot verify its required firewall rule. There can still be a
 brief interception gap while a crashed sidecar or service restarts; preventing leakage across a
 service crash requires a separate persistent WFP or Windows Firewall kill switch and is outside
 the current routing architecture.

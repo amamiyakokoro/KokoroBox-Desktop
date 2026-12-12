@@ -160,9 +160,7 @@ const AppRoutingSettingDrawer: React.FC<Props> = (props) => {
         {isWindows && (
           <SettingItem
             title={tr('Application routing firewall')}
-            description={tr(
-              'Check and repair the ProxyBridge relay rules for 34010/TCP and 34011/UDP.'
-            )}
+            description={tr('Check and repair the ProxyBridge relay rule for 34010/TCP.')}
             {...settingItemProps}
             rootClassName="page-settings-item--stacked"
           >

@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import ts from 'typescript'
-import { shouldShowMacAppRoutingApprovalGuidance } from '../src/renderer/src/utils/app-routing-status'
+import {
+  getAppRoutingStatusMessage,
+  shouldShowMacAppRoutingApprovalGuidance
+} from '../src/renderer/src/utils/app-routing-status'
 import {
   appRoutingSupported,
   appRoutingExecutableName,
@@ -932,7 +935,12 @@ test('Windows and Linux application routing use only the privileged service life
     serviceApi,
     /method: serviceContract\.processRouterFirewallRepair\.method,\s*url: serviceContract\.processRouterFirewallRepair\.path/
   )
-  assert.match(settingsDrawer, /34010\/TCP and 34011\/UDP/)
+  assert.match(settingsDrawer, /ProxyBridge relay rule for 34010\/TCP/)
+  assert.deepEqual(settingsDrawer.match(/\d+\/(?:TCP|UDP)/g), ['34010/TCP'])
+  assert.match(
+    getAppRoutingStatusMessage('application-routing firewall is unavailable') ?? '',
+    /firewall rule is missing or ineffective/
+  )
   assert.doesNotMatch(settingsDrawer, /7891/)
   assert.match(manager, /message\.toLowerCase\(\)\.includes\('service is not initialized'\)/)
   assert.match(manager, /KokoroBox Service 尚未初始化，请初始化服务后重试/)

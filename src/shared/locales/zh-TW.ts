@@ -514,8 +514,8 @@ export const messages: Readonly<Record<string, string>> = {
   'Open System Settings and request approval for the KokoroBox Network Extension again.':
     '開啟「系統設定」並重新要求批准 KokoroBox 網路延伸功能。',
   'Application routing firewall': '程式分流防火牆',
-  'Check and repair the ProxyBridge relay rules for 34010/TCP and 34011/UDP.':
-    '檢查並修復 ProxyBridge relay 的 34010/TCP 與 34011/UDP 規則。',
+  'Check and repair the ProxyBridge relay rule for 34010/TCP.':
+    '檢查並修復 ProxyBridge 中繼的 34010/TCP 規則。',
   'Check and repair': '檢查並修復',
   'Application routing firewall repaired': '程式分流防火牆修復成功',
   'Complete macOS System Service Setup': '完成 macOS 系統服務設定',
@@ -661,8 +661,8 @@ export const messages: Readonly<Record<string, string>> = {
   'The Windows packet interception sidecar is not installed': 'Windows 封包攔截元件未安裝',
   'The Windows packet interception component is missing or corrupted':
     'Windows 封包攔截元件遺失或已損壞',
-  'The Windows application-routing firewall rules are missing or ineffective, so the router was not started':
-    'Windows 程式分流防火牆規則遺失或無法生效，因此 router 未啟動',
+  'The Windows application-routing firewall rule is missing or ineffective, so the router was not started':
+    'Windows 程式分流防火牆規則缺失或未生效，因此分流程式未啟動',
   'Enable a local Mihomo SOCKS or mixed listener first':
     '請先啟用本機 Mihomo SOCKS 或 mixed 監聽連接埠',
   'Mihomo is unavailable; matching Proxy traffic is blocked (no direct fallback)':

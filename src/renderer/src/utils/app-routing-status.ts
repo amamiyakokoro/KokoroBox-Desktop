@@ -39,7 +39,7 @@ export function getAppRoutingStatusMessage(
     message?.includes('Windows 应用分流防火墙')
   ) {
     return tr(
-      'The Windows application-routing firewall rules are missing or ineffective, so the router was not started'
+      'The Windows application-routing firewall rule is missing or ineffective, so the router was not started'
     )
   }
   if (message === '请先启用本机 Mihomo SOCKS 或 mixed 监听端口') {
