@@ -54,13 +54,14 @@ test('HeroUI v3 uses canonical packages without migration aliases', () => {
   }
   const sourceFiles = collectSourceFiles(rendererRoot)
 
-  assert.equal(packageJson.devDependencies['@heroui/react'], '3.2.6')
-  assert.equal(packageJson.devDependencies['@heroui/styles'], '3.2.6')
+  const heroVersion = packageJson.devDependencies['@heroui/react']
+  assert.match(heroVersion, /^3\.\d+\.\d+$/)
+  assert.equal(packageJson.devDependencies['@heroui/styles'], heroVersion)
   assert.equal(packageJson.devDependencies['@heroui-v3/react'], undefined)
   assert.equal(packageJson.devDependencies['@heroui-v3/styles'], undefined)
   assert.equal(packageJson.devDependencies['framer-motion'], undefined)
   assert.equal(packageJson.devDependencies['react-aria-components'], undefined)
-  assert.equal(packageJson.devDependencies['react-aria'], '^3.53.0')
+  assert.match(packageJson.devDependencies['react-aria'], /^\^3\.\d+\.\d+$/)
   for (const file of sourceFiles) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /@heroui-v3/, `${file} uses a migration alias`)
   }

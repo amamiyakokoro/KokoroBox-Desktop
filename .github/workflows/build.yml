@@ -77,32 +77,7 @@ jobs:
           cache-dependency-path: service-contract-source/go.sum
       - name: Test Desktop and pinned Service API contract
         run: bash scripts/check-service-contract.sh service-contract-source
-      - run: pnpm test:speed-test
-      - run: pnpm test:about
-      - run: pnpm test:licenses
-      - run: pnpm test:backup
-      - run: pnpm test:release
-      - run: pnpm test:mihomo-alpha
-      - run: pnpm test:macos-signing
-      - run: pnpm test:macos-sparkle
-      - run: pnpm test:kokoro
-      - run: pnpm test:file-editors
-      - run: pnpm test:localization
-      - run: pnpm test:override-user-agent
-      - run: pnpm test:pinned-https-agent
-      - run: pnpm test:main-process-errors
-      - run: pnpm test:app-routing
-      - run: pnpm test:dns
-      - run: pnpm test:settings
-      - run: pnpm test:logs
-      - run: pnpm test:yaml
-      - run: pnpm test:runtime-recovery
-      - run: pnpm test:home
-      - run: pnpm test:service-auth
-      - run: pnpm test:service-contract
-      - run: pnpm test:system-proxy
-      - run: pnpm test:app-config
-      - run: pnpm test:traffic-presenter
+      - run: pnpm test
       - run: pnpm typecheck
 
   build:
