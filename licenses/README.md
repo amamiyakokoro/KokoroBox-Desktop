@@ -12,7 +12,7 @@ Native licenses come from the exact artifacts prepared for each build:
 
 Tracked backups are available here as `LICENSE.ProxyBridge`, `LICENSE.WinDivert`,
 and `LICENSE.Sparkle`. ProxyBridge is from revision
-`84193638336c1c5bf77bfd3b15b25e3546f75795`, WinDivert from 2.2.2, and Sparkle from
+`880f27fb9a68132a1895d72e88d0fb07dd332d9f`, WinDivert from 2.2.2, and Sparkle from
 https://github.com/sparkle-project/Sparkle/blob/2.10.0/LICENSE.
 `LICENSE.sysproxy-go` is backed up from
 https://github.com/amamiyakokoro/sysproxy-go/blob/v2.0.2/LICENSE.

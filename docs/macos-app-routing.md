@@ -38,7 +38,7 @@ UDP/53, QUIC, DoH, and DoT follow the selected application's TCP/UDP rule. The D
 ## Source and build
 
 `scripts/prepare-macos-routing.ts` checks out the exact ProxyBridge fork revision declared in
-`src/main/app-routing/integrity-manifest.ts`, builds the app-proxy System Extension, and stages it
+`build/proxybridge/source-manifest.json`, builds the app-proxy System Extension, and stages it
 for electron-builder. The control plane is built and released by `kokorobox-native`. For local
 development, an already checked-out ProxyBridge fork can be used without network access:
 
@@ -55,12 +55,11 @@ rolling build number: macOS treats every version change as an extension replacem
 the user to approve that replacement. Increment both pinned extension version fields only when
 the bundled provider changes. Ordinary Desktop updates then keep the already-approved extension.
 
-Extension 4.26.10 (bundle 1001638) includes the ProxyBridge PR #242 backport: a
-higher file descriptor soft limit, cleanup of failed UDP opens and relay errors,
-and SOCKS5 control-connection monitoring. It also includes bounded proxy
-handshakes, idle UDP cleanup, and process-name cache protection against PID reuse.
-The Service and Native APIs remain compatible; the provider upgrade is delivered
-by Desktop packaging.
+Extension 4.26.12 (bundle 1001640) preserves TCP half-close so applications
+can finish receiving a response after sending EOF. Stopping the provider
+closes active relays and cancels pending handshakes. UDP reads wait for the
+previous batch of writes to finish. The provider restores the original DNS
+transaction ID and resolver address even when replies arrive out of order.
 
 ## Routing logs
 

@@ -1,6 +1,6 @@
 {
   "proxyBridgeRepository": "https://github.com/amamiyakokoro/ProxyBridge.git",
-  "proxyBridgeRevision": "30f487e82caa3500f62a075a851e4ed970808079",
-  "macOSSystemExtensionVersion": "4.26.10",
-  "macOSSystemExtensionBundleVersion": "1001639"
+  "proxyBridgeRevision": "880f27fb9a68132a1895d72e88d0fb07dd332d9f",
+  "macOSSystemExtensionVersion": "4.26.12",
+  "macOSSystemExtensionBundleVersion": "1001640"
 }
