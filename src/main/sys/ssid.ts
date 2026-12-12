@@ -1,4 +1,9 @@
-import { getAppConfig, patchControledMihomoConfig } from '../config'
+import {
+  getAppConfig,
+  getControledMihomoConfig,
+  patchAppConfig,
+  patchControledMihomoConfig
+} from '../config'
 import { patchMihomoConfig } from '../core/mihomoApi'
 import { mainWindow } from '..'
 import { ipcMain } from 'electron'
@@ -13,27 +18,36 @@ export async function getCurrentSSID(): Promise<string | undefined> {
   }
 }
 
-let lastSSID: string | undefined
-let directBySSID = false
-let pendingRuntimeUpdate = false
+let pendingRuntimeMode: 'rule' | 'direct' | undefined
 let updates = Promise.resolve()
 
 export function checkSSID(currentSSID?: string): Promise<void> {
   // Configuration changes and network notifications can race while the profile is written.
   const task = updates.then(async () => {
-    const { pauseSSID = [] } = await getAppConfig()
-    if (!pauseSSID.length && !directBySSID && !pendingRuntimeUpdate) return
+    const { pauseSSID = [], ssidDirectActive = false } = await getAppConfig()
+    if (!pauseSSID.length && !ssidDirectActive && !pendingRuntimeMode) return
     currentSSID ??= await getCurrentSSID()
     const direct = Boolean(currentSSID && pauseSSID.includes(currentSSID))
-    if (!pendingRuntimeUpdate && currentSSID === lastSSID && direct === directBySSID) return
+    if (direct === ssidDirectActive && !pendingRuntimeMode) return
 
     const mode = direct ? 'direct' : 'rule'
-    await patchControledMihomoConfig({ mode })
-    directBySSID = direct
-    lastSSID = currentSSID
-    pendingRuntimeUpdate = true
+    const savedMode = (await getControledMihomoConfig()).mode
+    // Only undo Direct if Wi-Fi selected it and the user has not since changed modes.
+    if (direct !== ssidDirectActive) {
+      if (!direct && savedMode !== 'direct') {
+        pendingRuntimeMode = undefined
+        await patchAppConfig({ ssidDirectActive: false })
+        return
+      }
+      await patchControledMihomoConfig({ mode })
+      await patchAppConfig({ ssidDirectActive: direct })
+    } else if (savedMode !== pendingRuntimeMode) {
+      pendingRuntimeMode = undefined
+      return
+    }
+    pendingRuntimeMode = mode
     await patchMihomoConfig({ mode })
-    pendingRuntimeUpdate = false
+    pendingRuntimeMode = undefined
     mainWindow?.webContents.send('controledMihomoConfigUpdated')
     ipcMain.emit('updateTrayMenu')
   })

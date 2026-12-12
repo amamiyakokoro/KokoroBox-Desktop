@@ -88,15 +88,17 @@ test('after the final unsubscribe, direct reads fetch fresh context instead of s
   await tick()
 })
 
-function networkSettingsFixture() {
+function networkSettingsFixture(config: Partial<AppConfig> = {}, mode = 'global') {
   const calls: string[] = []
-  let config: Partial<AppConfig> = {}
   let tun = false
   const settings = {
     getAppConfig: async () => config,
     patchAppConfig: async (patch: Partial<AppConfig>) => (config = { ...config, ...patch }),
-    getControledMihomoConfig: async () => ({ tun: { enable: tun } }),
-    patchControledMihomoConfig: async ({ mode }: { mode: string }) => calls.push('save ' + mode)
+    getControledMihomoConfig: async () => ({ tun: { enable: tun }, mode }),
+    patchControledMihomoConfig: async (patch: { mode: string }) => {
+      mode = patch.mode
+      calls.push('save ' + mode)
+    }
   }
   const api = {
     mihomoConfig: settings.getControledMihomoConfig,
@@ -138,12 +140,14 @@ function networkSettingsFixture() {
     ts.transpileModule(fn.getText(source), { compilerOptions }).outputText +
       '\nreturn patchAppConfigWithServiceSync'
   )(...Object.values(dependencies)) as (patch: Partial<AppConfig>) => Promise<void>
-  return { calls, patch, checkSSID: ssid.checkSSID, enableTun: () => (tun = true) }
+  return { calls, patch, checkSSID: ssid.checkSSID, enableTun: () => (tun = true), settings }
 }
 
 test('editing or clearing the Wi-Fi list reapplies the current SSID and restores rule mode', async () => {
   const { calls, patch, checkSSID } = networkSettingsFixture()
   await patch({ pauseSSID: [] })
+  await patch({ pauseSSID: ['Other'] })
+  await checkSSID('Away')
   assert.deepEqual(calls, [])
   await patch({ pauseSSID: ['Home'] })
   await patch({ pauseSSID: ['Home', 'Other'] })
@@ -153,6 +157,20 @@ test('editing or clearing the Wi-Fi list reapplies the current SSID and restores
   await patch({ pauseSSID: [] })
   await checkSSID('Away')
   assert.deepEqual(calls, ['save direct', 'apply direct', 'save rule', 'apply rule'])
+})
+
+test('Wi-Fi mode survives relaunch and respects manual changes', async () => {
+  const initial = networkSettingsFixture()
+  await initial.patch({ pauseSSID: ['Home'] })
+  const config = await initial.settings.getAppConfig()
+  const restarted = networkSettingsFixture(config, 'direct')
+  await restarted.checkSSID('Away')
+  assert.deepEqual(restarted.calls, ['save rule', 'apply rule'])
+
+  const manual = networkSettingsFixture(config, 'global')
+  await manual.patch({ pauseSSID: [] })
+  assert.deepEqual(manual.calls, [])
+  assert.equal((await manual.settings.getAppConfig()).ssidDirectActive, false)
 })
 
 test('macOS DNS settings release the lease immediately and only acquire it for active TUN', async () => {

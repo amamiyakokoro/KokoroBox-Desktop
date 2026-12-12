@@ -81,6 +81,7 @@ interface AppConfig {
   kokoroCardStatus?: CardStatus
   appRoutingCardStatus?: CardStatus
   pauseSSID?: string[]
+  ssidDirectActive?: boolean
   mihomoCoreCardStatus?: CardStatus
   overrideCardStatus?: CardStatus
   profileCardStatus?: CardStatus
